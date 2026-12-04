@@ -111,11 +111,6 @@ export default function Layout({ children }) {
         <ServerStatus compact />
       </header>
 
-      {/* Desktop Top-Right Minimal Status Indicator */}
-      <div className="hidden lg:flex fixed top-5 right-6 xl:right-8 z-30 pointer-events-auto animate-fade-in">
-        <ServerStatus />
-      </div>
-
       {/* Backdrop overlay for mobile drawer */}
       {mobileOpen && (
         <div
@@ -139,7 +134,11 @@ export default function Layout({ children }) {
           collapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+        {/* Desktop Top-Right Status Bar (non-overlapping) */}
+        <div className="hidden lg:flex justify-end max-w-7xl mx-auto px-6 lg:px-8 pt-4 pb-0">
+          <ServerStatus />
+        </div>
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:pt-2">
           {children}
         </div>
       </main>

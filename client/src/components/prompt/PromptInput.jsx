@@ -5,10 +5,11 @@ import { extractTextFromPDF } from '../../utils/pdfParser';
 import { X, Upload, Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-export default function PromptInput() {
+export default function PromptInput({ onSubmit }) {
   const { prompt, setPrompt, context, setContext, isLoading } = usePromptStore();
   const [showContext, setShowContext] = useState(false);
   const [isParsingFile, setIsParsingFile] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -16,8 +17,7 @@ export default function PromptInput() {
   const words = countWords(prompt);
   const chars = countChars(prompt);
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
+  const processFile = async (file) => {
     if (!file) return;
 
     setIsParsingFile(true);
@@ -48,6 +48,22 @@ export default function PromptInput() {
     }
   };
 
+  const handleFileUpload = (e) => processFile(e.target.files?.[0]);
+
+  const handleKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isLoading && prompt.trim()) {
+      e.preventDefault();
+      onSubmit?.();
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (isLoading || isParsingFile) return;
+    processFile(e.dataTransfer?.files?.[0]);
+  };
+
   return (
     <div className="space-y-3">
       {/* Main Prompt Input */}
@@ -57,18 +73,19 @@ export default function PromptInput() {
             ref={textareaRef}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={handleKeyDown}
             placeholder="Enter your prompt here... (e.g., 'Write a Python function that sorts a list')"
             rows={6}
             disabled={isLoading}
-            className="w-full bg-transparent border-0 outline-none resize-none p-4 text-text placeholder-text-dim font-mono text-sm leading-relaxed"
+            className="w-full bg-transparent border-0 outline-none resize-none p-4 pr-10 text-text placeholder-text-dim font-mono text-sm leading-relaxed"
             id="prompt-input"
           />
 
           {/* Clear button */}
-          {prompt && (
+          {prompt && !isLoading && (
             <button
               onClick={() => setPrompt('')}
-              className="absolute top-3 right-3 p-1.5 rounded-lg text-text-muted hover:text-text hover:bg-surface-hover transition-colors"
+              className="absolute top-3 right-3 p-1.5 rounded-lg text-text-muted hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
               title="Clear prompt"
             >
               <X className="w-4 h-4" />
@@ -89,10 +106,11 @@ export default function PromptInput() {
               ~<span className="text-text-secondary font-medium">{tokens}</span> tokens
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline text-[11px] text-text-dim">Ctrl+Enter to optimize</span>
             <button
               onClick={() => setShowContext(!showContext)}
-              className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer ${
                 showContext || context
                   ? 'bg-primary/10 text-primary-light'
                   : 'hover:bg-surface-hover text-text-muted hover:text-text-secondary'
@@ -107,7 +125,17 @@ export default function PromptInput() {
 
       {/* Context Panel (collapsible) */}
       {showContext && (
-        <div className="glass-card p-4 animate-fade-in">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isLoading) setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          className={`glass-card p-4 animate-fade-in transition-colors ${
+            isDragging ? 'border-primary/60 bg-primary/5' : ''
+          }`}
+        >
           <div className="flex items-center justify-between mb-2">
             <label className="text-xs font-medium text-text-secondary uppercase tracking-wide">
               Additional Context
@@ -122,8 +150,8 @@ export default function PromptInput() {
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isParsingFile}
-                className="text-xs px-2 py-1 rounded-md bg-surface-hover text-text-secondary hover:text-text transition-colors disabled:opacity-50 flex items-center gap-1"
+                disabled={isLoading || isParsingFile}
+                className="text-xs px-2 py-1 rounded-md bg-surface-hover text-text-secondary hover:text-text transition-colors disabled:opacity-50 flex items-center gap-1 cursor-pointer"
               >
                 {isParsingFile ? (
                   <>
@@ -134,10 +162,10 @@ export default function PromptInput() {
                   'Upload File'
                 )}
               </button>
-              {context && (
+              {context && !isLoading && (
                 <button
                   onClick={() => setContext('')}
-                  className="text-xs px-2 py-1 rounded-md text-error hover:bg-error/10 transition-colors"
+                  className="text-xs px-2 py-1 rounded-md text-error hover:bg-error/10 transition-colors cursor-pointer"
                 >
                   Clear
                 </button>
@@ -147,9 +175,10 @@ export default function PromptInput() {
           <textarea
             value={context}
             onChange={(e) => setContext(e.target.value)}
-            placeholder="Paste additional context here (documentation, requirements, etc.)..."
+            disabled={isLoading}
+            placeholder="Paste additional context or drop a .txt, .md, .csv, .json, or .pdf file here..."
             rows={3}
-            className="w-full bg-surface rounded-lg border border-border p-3 text-sm text-text placeholder-text-dim outline-none focus:border-primary/50 resize-none font-mono"
+            className="w-full bg-surface rounded-lg border border-border p-3 text-sm text-text placeholder-text-dim outline-none focus:border-primary/50 resize-none font-mono disabled:opacity-60"
           />
           {context && (
             <p className="text-xs text-text-muted mt-1">

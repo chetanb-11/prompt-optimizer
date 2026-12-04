@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { convertPrompt } from '../../api/client';
 import CopyButton from '../common/CopyButton';
 import { ArrowRightLeft, Loader2, FileJson, MessageCircle, Code } from 'lucide-react';
@@ -10,11 +10,18 @@ const FORMATS = [
   { id: 'api', label: 'API-Ready Code', icon: Code, desc: 'Copy-paste ready code snippet' },
 ];
 
-export default function FormatConverter() {
-  const [prompt, setPrompt] = useState('');
+export default function FormatConverter({ initialPrompt = '' }) {
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [format, setFormat] = useState('json');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (initialPrompt) {
+      setPrompt(initialPrompt);
+      setResult(null);
+    }
+  }, [initialPrompt]);
 
   const handleConvert = async () => {
     if (loading) return;
@@ -60,7 +67,7 @@ export default function FormatConverter() {
             <button
               key={f.id}
               onClick={() => setFormat(f.id)}
-              className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition-all ${
+              className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition-all cursor-pointer ${
                 isActive
                   ? 'bg-primary/10 border-primary/30 text-primary-light'
                   : 'bg-surface border-border text-text-secondary hover:bg-surface-hover'
@@ -78,7 +85,7 @@ export default function FormatConverter() {
       <button
         onClick={handleConvert}
         disabled={loading || !prompt.trim()}
-        className="w-full py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+        className="w-full py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
         id="convert-btn"
       >
         {loading ? (

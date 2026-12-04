@@ -23,11 +23,13 @@ const useHistoryStore = create((set, get) => ({
   history: loadHistory(),
   searchQuery: '',
   filterTag: null,
+  favoritesOnly: false,
 
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setFilterTag: (filterTag) => set((s) => ({
     filterTag: s.filterTag === filterTag ? null : filterTag,
   })),
+  toggleFavoritesOnly: () => set((s) => ({ favoritesOnly: !s.favoritesOnly })),
 
   // Add a new entry to history
   addEntry: ({ original, optimized, mode, preset, scores, explanation }) => {
@@ -94,8 +96,12 @@ const useHistoryStore = create((set, get) => ({
 
   // Get filtered history
   getFiltered: () => {
-    const { history, searchQuery, filterTag } = get();
+    const { history, searchQuery, filterTag, favoritesOnly } = get();
     let filtered = history;
+
+    if (favoritesOnly) {
+      filtered = filtered.filter((e) => e.favorite);
+    }
 
     if (searchQuery) {
       const q = searchQuery.toLowerCase();

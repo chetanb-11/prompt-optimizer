@@ -1,10 +1,19 @@
 import ABTestPanel from '../components/testing/ABTestPanel';
 import FormatConverter from '../components/converter/FormatConverter';
 import { FlaskConical, ArrowRightLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 
 export default function ABTesting() {
-  const [activeView, setActiveView] = useState('ab');
+  const location = useLocation();
+  const [activeView, setActiveView] = useState(() => location.state?.tab === 'converter' ? 'converter' : 'ab');
+  const initialPrompt = location.state?.prompt || '';
+
+  useEffect(() => {
+    if (location.state?.tab === 'converter' || location.state?.tab === 'ab') {
+      setActiveView(location.state.tab);
+    }
+  }, [location.state?.tab]);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -24,7 +33,7 @@ export default function ABTesting() {
       <div className="flex items-center gap-1 p-1 bg-surface rounded-xl border border-border w-fit">
         <button
           onClick={() => setActiveView('ab')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
             activeView === 'ab'
               ? 'bg-surface-hover text-text shadow-sm'
               : 'text-text-muted hover:text-text-secondary'
@@ -35,7 +44,7 @@ export default function ABTesting() {
         </button>
         <button
           onClick={() => setActiveView('converter')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer ${
             activeView === 'converter'
               ? 'bg-surface-hover text-text shadow-sm'
               : 'text-text-muted hover:text-text-secondary'
@@ -47,7 +56,9 @@ export default function ABTesting() {
       </div>
 
       {/* Content */}
-      {activeView === 'ab' ? <ABTestPanel /> : <FormatConverter />}
+      {activeView === 'ab'
+        ? <ABTestPanel initialPrompt={initialPrompt} />
+        : <FormatConverter initialPrompt={initialPrompt} />}
     </div>
   );
 }

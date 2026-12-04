@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { executeChain } from '../../api/client';
 import CopyButton from '../common/CopyButton';
-import { Plus, Trash2, Play, Loader2, ArrowDown, GripVertical } from 'lucide-react';
+import { Plus, Trash2, Play, Loader2, ArrowDown, ArrowUp } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const AVAILABLE_STEPS = [
@@ -9,14 +10,24 @@ const AVAILABLE_STEPS = [
   { id: 'concise', label: 'Make Concise', color: 'text-emerald-400' },
   { id: 'reasoning', label: 'Add Reasoning', color: 'text-purple-400' },
   { id: 'system_prompt', label: 'System Prompt', color: 'text-amber-400' },
-  { id: 'tone', label: 'Transform Tone', color: 'text-pink-400' },
+  { id: 'tone_formal', label: 'Tone: Formal', color: 'text-pink-400' },
+  { id: 'tone_technical', label: 'Tone: Technical', color: 'text-pink-400' },
+  { id: 'tone_creative', label: 'Tone: Creative', color: 'text-pink-400' },
 ];
 
 export default function ChainBuilder() {
-  const [prompt, setPrompt] = useState('');
+  const location = useLocation();
+  const [prompt, setPrompt] = useState(() => location.state?.prompt || '');
   const [steps, setSteps] = useState(['clarity', 'concise']);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.prompt) {
+      setPrompt(location.state.prompt);
+      setResult(null);
+    }
+  }, [location.state?.prompt]);
 
   const addStep = (mode) => {
     if (steps.length >= 5) {
@@ -28,6 +39,14 @@ export default function ChainBuilder() {
 
   const removeStep = (index) => {
     setSteps(steps.filter((_, i) => i !== index));
+  };
+
+  const moveStep = (index, delta) => {
+    const target = index + delta;
+    if (target < 0 || target >= steps.length) return;
+    const updated = [...steps];
+    [updated[index], updated[target]] = [updated[target], updated[index]];
+    setSteps(updated);
   };
 
   const changeStep = (index, mode) => {
@@ -105,8 +124,24 @@ export default function ChainBuilder() {
                     ))}
                   </select>
                   <button
+                    onClick={() => moveStep(index, -1)}
+                    disabled={index === 0}
+                    className="p-2 rounded-lg text-text-muted hover:text-text hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    title="Move step up"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => moveStep(index, 1)}
+                    disabled={index === steps.length - 1}
+                    className="p-2 rounded-lg text-text-muted hover:text-text hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    title="Move step down"
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                  </button>
+                  <button
                     onClick={() => removeStep(index)}
-                    className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors"
+                    className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
                     title="Remove step"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -129,7 +164,7 @@ export default function ChainBuilder() {
               <button
                 key={s.id}
                 onClick={() => addStep(s.id)}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs bg-surface border border-border text-text-secondary hover:bg-surface-hover hover:border-border-light transition-colors"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs bg-surface border border-border text-text-secondary hover:bg-surface-hover hover:border-border-light transition-colors cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 {s.label}
@@ -143,7 +178,7 @@ export default function ChainBuilder() {
       <button
         onClick={handleExecute}
         disabled={loading || !prompt.trim() || steps.length === 0}
-        className="w-full py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-accent to-primary text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+        className="w-full py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-accent to-primary text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
         id="execute-chain-btn"
       >
         {loading ? (

@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import usePromptStore from '../../store/promptStore';
 import { comparePrompts } from '../../api/client';
 import CopyButton from '../common/CopyButton';
-import { FlaskConical, Loader2, Trophy } from 'lucide-react';
+import { FlaskConical, Loader2, Trophy, ExternalLink } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const MODES = [
@@ -20,13 +22,23 @@ const VARIANT_COLORS = [
   'from-pink-500 to-rose-500',
 ];
 
-export default function ABTestPanel() {
-  const [prompt, setPrompt] = useState('');
+export default function ABTestPanel({ initialPrompt = '' }) {
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [mode, setMode] = useState('clarity');
   const [variantCount, setVariantCount] = useState(3);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [selectedWinner, setSelectedWinner] = useState(null);
+  const { loadPrompt } = usePromptStore();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (initialPrompt) {
+      setPrompt(initialPrompt);
+      setResult(null);
+      setSelectedWinner(null);
+    }
+  }, [initialPrompt]);
 
   const handleGenerate = async () => {
     if (loading) return;
@@ -170,8 +182,22 @@ export default function ABTestPanel() {
 
                 <p className="text-xs text-text-muted">{variant.explanation}</p>
 
-                <div className="mt-3 pt-3 border-t border-border">
-                  <CopyButton text={variant.optimized} label="Copy Variant" className="w-full justify-center" />
+                <div className="mt-3 pt-3 border-t border-border flex items-center gap-2">
+                  <CopyButton text={variant.optimized} label="Copy" className="flex-1 justify-center" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      loadPrompt(variant.optimized);
+                      toast.success(`Variant ${variant.id} loaded in Optimizer`);
+                      navigate('/');
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-primary-light hover:bg-primary/10 border border-border transition-colors cursor-pointer"
+                    title="Use in Optimizer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Use
+                  </button>
                 </div>
               </div>
             ))}

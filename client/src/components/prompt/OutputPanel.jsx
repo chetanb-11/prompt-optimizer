@@ -1,9 +1,12 @@
+import { useNavigate } from 'react-router-dom';
 import usePromptStore, { latestOptimizedText } from '../../store/promptStore';
 import CopyButton from '../common/CopyButton';
-import { Lightbulb, Coins, RefreshCw, Zap } from 'lucide-react';
+import { Lightbulb, Coins, RefreshCw, Zap, ArrowUpLeft, FlaskConical, ArrowRightLeft, GitBranch } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 export default function OutputPanel() {
-  const { result, isLoading, isStreaming, streamingText, iterations } = usePromptStore();
+  const { result, isLoading, isStreaming, streamingText, iterations, loadPrompt } = usePromptStore();
+  const navigate = useNavigate();
 
   const streaming = isStreaming || isLoading;
   if (streaming && !result) return <StreamingPreview text={streamingText} />;
@@ -47,6 +50,43 @@ export default function OutputPanel() {
           <pre className="whitespace-pre-wrap text-sm text-text leading-relaxed font-mono">
             {latestOptimized}
           </pre>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-border/70">
+          <button
+            type="button"
+            onClick={() => {
+              loadPrompt(latestOptimized);
+              toast.success('Loaded as new input');
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+          >
+            <ArrowUpLeft className="w-3.5 h-3.5" />
+            Use as Input
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/testing', { state: { prompt: latestOptimized, tab: 'ab' } })}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            A/B Test
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/testing', { state: { prompt: latestOptimized, tab: 'converter' } })}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" />
+            Convert
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/chain', { state: { prompt: latestOptimized } })}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            Chain
+          </button>
         </div>
       </div>
 

@@ -2,19 +2,37 @@ import useHistoryStore from '../../store/historyStore';
 import usePromptStore from '../../store/promptStore';
 import { formatRelativeTime, truncate, MODE_LABELS } from '../../utils/formatters';
 import CopyButton from '../common/CopyButton';
-import { Trash2, Star, Tag, ExternalLink, X } from 'lucide-react';
+import { Trash2, Star, ExternalLink, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 export default function HistoryList() {
-  const { getFiltered, removeEntry, toggleFavorite, addTag, removeTag, searchQuery, setSearchQuery, filterTag, setFilterTag, getAllTags } = useHistoryStore();
+  const {
+    getFiltered,
+    removeEntry,
+    toggleFavorite,
+    addTag,
+    removeTag,
+    searchQuery,
+    setSearchQuery,
+    filterTag,
+    setFilterTag,
+    favoritesOnly,
+    toggleFavoritesOnly,
+    getAllTags,
+  } = useHistoryStore();
   const { loadPrompt } = usePromptStore();
   const navigate = useNavigate();
   const [tagInput, setTagInput] = useState({});
+  const [expandedIds, setExpandedIds] = useState({});
 
   const items = getFiltered();
   const allTags = getAllTags();
+
+  const toggleExpand = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const handleLoad = (entry) => {
     loadPrompt(entry.original);
@@ -42,13 +60,27 @@ export default function HistoryList() {
           className="flex-1 bg-surface border border-border rounded-xl px-4 py-2.5 text-sm text-text placeholder-text-dim outline-none focus:border-primary/50 transition-colors"
           id="history-search"
         />
+        <button
+          type="button"
+          onClick={toggleFavoritesOnly}
+          aria-pressed={favoritesOnly}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+            favoritesOnly
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : 'bg-surface text-text-secondary border-border hover:bg-surface-hover'
+          }`}
+          id="favorites-filter-btn"
+        >
+          <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-current' : ''}`} />
+          Favorites
+        </button>
         {allTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {allTags.map((tag) => (
               <button
                 key={tag}
                 onClick={() => setFilterTag(tag)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   filterTag === tag
                     ? 'bg-primary/20 text-primary-light'
                     : 'bg-surface text-text-muted hover:text-text-secondary'
@@ -93,15 +125,35 @@ export default function HistoryList() {
                     )}
                   </div>
 
-                  {/* Original prompt preview */}
-                  <p className="text-sm text-text-secondary mb-1 font-mono">
-                    {truncate(entry.original, 120)}
-                  </p>
-
-                  {/* Optimized preview */}
-                  <p className="text-xs text-text-muted">
-                    → {truncate(entry.optimized, 100)}
-                  </p>
+                  {/* Original & Optimized prompt preview / expanded */}
+                  {expandedIds[entry.id] ? (
+                    <div className="space-y-2 mt-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-text-dim mb-1">Original</p>
+                        <pre className="text-xs text-text-secondary font-mono bg-surface rounded-lg p-3 whitespace-pre-wrap border border-border">
+                          {entry.original}
+                        </pre>
+                      </div>
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-text-dim mb-1">Optimized</p>
+                        <pre className="text-xs text-text font-mono bg-surface rounded-lg p-3 whitespace-pre-wrap border border-border">
+                          {entry.optimized}
+                        </pre>
+                      </div>
+                      {entry.explanation && (
+                        <p className="text-xs text-text-muted leading-relaxed">{entry.explanation}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-sm text-text-secondary mb-1 font-mono">
+                        {truncate(entry.original, 120)}
+                      </p>
+                      <p className="text-xs text-text-muted">
+                        → {truncate(entry.optimized, 100)}
+                      </p>
+                    </>
+                  )}
 
                   {/* Tags */}
                   <div className="flex items-center gap-1.5 mt-2 flex-wrap">
@@ -138,8 +190,16 @@ export default function HistoryList() {
                 {/* Actions */}
                 <div className="flex items-center gap-1 opacity-100 lg:pointer-fine:opacity-0 lg:pointer-fine:group-hover:opacity-100 lg:pointer-fine:group-focus-within:opacity-100 transition-opacity">
                   <button
+                    type="button"
+                    onClick={() => toggleExpand(entry.id)}
+                    className="p-1.5 rounded-lg text-text-muted hover:text-text transition-colors cursor-pointer"
+                    title={expandedIds[entry.id] ? 'Collapse' : 'Expand'}
+                  >
+                    {expandedIds[entry.id] ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
+                  <button
                     onClick={() => toggleFavorite(entry.id)}
-                    className={`p-1.5 rounded-lg transition-colors ${
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                       entry.favorite ? 'text-amber-400' : 'text-text-muted hover:text-amber-400'
                     }`}
                     title="Favorite"
@@ -149,14 +209,14 @@ export default function HistoryList() {
                   <CopyButton text={entry.optimized} label="" className="!px-1.5" />
                   <button
                     onClick={() => handleLoad(entry)}
-                    className="p-1.5 rounded-lg text-text-muted hover:text-primary transition-colors"
+                    className="p-1.5 rounded-lg text-text-muted hover:text-primary transition-colors cursor-pointer"
                     title="Load in optimizer"
                   >
                     <ExternalLink className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => removeEntry(entry.id)}
-                    className="p-1.5 rounded-lg text-text-muted hover:text-error transition-colors"
+                    className="p-1.5 rounded-lg text-text-muted hover:text-error transition-colors cursor-pointer"
                     title="Delete"
                   >
                     <Trash2 className="w-4 h-4" />

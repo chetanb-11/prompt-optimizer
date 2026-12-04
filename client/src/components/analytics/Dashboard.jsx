@@ -1,7 +1,9 @@
 import useAnalyticsStore from '../../store/analyticsStore';
 import useHistoryStore from '../../store/historyStore';
+import ConfirmActionButton from '../common/ConfirmActionButton';
 import { BarChart, Bar, PieChart, Pie, Cell, ResponsiveContainer, XAxis, YAxis, Tooltip, AreaChart, Area } from 'recharts';
 import { Activity, Zap, Target, TrendingUp, RotateCcw } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 const COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4'];
 
@@ -236,15 +238,20 @@ export default function Dashboard() {
       {/* Reset */}
       {hasData && (
         <div className="text-center">
-          <button
-            onClick={() => {
-              if (confirm('Reset all analytics data?')) resetAnalytics();
+          <ConfirmActionButton
+            onConfirm={() => {
+              resetAnalytics();
+              toast.success('Analytics reset');
             }}
-            className="text-xs text-text-muted hover:text-error transition-colors flex items-center gap-1 mx-auto"
-          >
-            <RotateCcw className="w-3 h-3" />
-            Reset Analytics
-          </button>
+            confirmLabel="Confirm Reset"
+            trigger={
+              <span className="inline-flex items-center gap-1">
+                <RotateCcw className="w-3 h-3" />
+                Reset Analytics
+              </span>
+            }
+            className="text-xs text-text-muted hover:text-error transition-colors inline-flex items-center gap-1 mx-auto"
+          />
         </div>
       )}
     </div>

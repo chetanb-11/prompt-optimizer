@@ -61,7 +61,7 @@ const TONE_OPTIONS = [
 ];
 
 export default function OptimizationModes() {
-  const { mode, setMode, toneStyle, setToneStyle } = usePromptStore();
+  const { mode, setMode, toneStyle, setToneStyle, isLoading } = usePromptStore();
 
   return (
     <div className="space-y-3">
@@ -77,8 +77,9 @@ export default function OptimizationModes() {
             <button
               key={m.id}
               onClick={() => setMode(m.id)}
+              disabled={isLoading}
               id={`mode-${m.id}`}
-              className={`relative flex flex-col items-start gap-1.5 p-3 rounded-xl border text-left transition-all duration-200 ${
+              className={`relative flex flex-col items-start gap-1.5 p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 isActive
                   ? `${m.activeBg} ${m.activeText} ${m.activeBorder}`
                   : 'bg-surface border-border text-text-secondary hover:bg-surface-hover hover:border-border-light'
@@ -113,7 +114,8 @@ export default function OptimizationModes() {
             <button
               key={t.id}
               onClick={() => setToneStyle(t.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              disabled={isLoading}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 toneStyle === t.id
                   ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
                   : 'bg-surface text-text-secondary hover:bg-surface-hover border border-transparent'

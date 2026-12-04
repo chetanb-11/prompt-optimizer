@@ -10,7 +10,7 @@ const PRESETS = [
 ];
 
 export default function PresetSelector() {
-  const { preset, setPreset } = usePromptStore();
+  const { preset, setPreset, isLoading } = usePromptStore();
 
   return (
     <div className="space-y-3">
@@ -26,9 +26,10 @@ export default function PresetSelector() {
             <button
               key={p.id}
               onClick={() => setPreset(p.id)}
+              disabled={isLoading}
               id={`preset-${p.id}`}
               title={p.desc}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all duration-200 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 isActive
                   ? 'bg-accent/10 text-accent-light border-accent/30'
                   : 'bg-surface text-text-secondary border-border hover:bg-surface-hover hover:border-border-light'

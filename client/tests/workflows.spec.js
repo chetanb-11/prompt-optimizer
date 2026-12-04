@@ -33,3 +33,52 @@ test('history actions are visible and usable on a touch screen', async ({ page }
   await page.getByTitle('Delete', { exact: true }).tap();
   await expect(favorite).toHaveCount(0);
 });
+
+test('history favorites filter, inline expand, and two-step clear confirmation work', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('promptforge_history', JSON.stringify([
+      {
+        id: 'fav-1', original: 'Original favorite prompt', optimized: 'Full optimized favorite body',
+        explanation: 'Added clarity', mode: 'clarity', favorite: true, tags: [], timestamp: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'reg-2', original: 'Regular prompt', optimized: 'Regular optimized',
+        mode: 'concise', favorite: false, tags: [], timestamp: '2026-01-01T00:00:00Z',
+      },
+    ]));
+  });
+  await page.goto('/history');
+  await page.locator('#favorites-filter-btn').click();
+  await expect(page.getByText('Original favorite prompt')).toBeVisible();
+  await expect(page.getByText('Regular prompt')).toHaveCount(0);
+
+  await page.getByTitle('Expand', { exact: true }).click();
+  await expect(page.getByText('Added clarity')).toBeVisible();
+
+  await page.getByTitle('Clear all history').click();
+  await expect(page.getByRole('button', { name: 'Clear All' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear All' }).click();
+  await expect(page.getByText('No prompt history yet')).toBeVisible();
+});
+
+test('templates search/expand, chain step reordering, and optimizer reset work', async ({ page }) => {
+  await page.goto('/templates');
+  await page.locator('#template-search').fill('REST API');
+  await expect(page.getByText('REST API Designer')).toBeVisible();
+  await expect(page.getByText('Code Review Assistant')).toHaveCount(0);
+
+  await page.goto('/chain');
+  const selects = page.locator('select');
+  await expect(selects.nth(0)).toHaveValue('clarity');
+  await expect(selects.nth(1)).toHaveValue('concise');
+  await page.getByTitle('Move step down').first().click();
+  await expect(selects.nth(0)).toHaveValue('concise');
+  await expect(selects.nth(1)).toHaveValue('clarity');
+
+  await page.goto('/');
+  const input = page.locator('#prompt-input');
+  await input.fill('Draft prompt');
+  await expect(page.locator('#reset-btn')).toBeVisible();
+  await page.locator('#reset-btn').click();
+  await expect(input).toHaveValue('');
+});

@@ -9,7 +9,7 @@ import PresetSelector from '../components/prompt/PresetSelector';
 import OutputPanel from '../components/prompt/OutputPanel';
 import DiffView from '../components/prompt/DiffView';
 import PromptScoreCard from '../components/prompt/PromptScoreCard';
-import { Wand2, Target, RefreshCw, Loader2 } from 'lucide-react';
+import { Wand2, Target, RefreshCw, Loader2, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function Optimizer() {
@@ -156,7 +156,7 @@ export default function Optimizer() {
       </div>
 
       {/* Input Section */}
-      <PromptInput />
+      <PromptInput onSubmit={() => optimize(false)} />
 
       {/* Mode & Preset Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -219,6 +219,22 @@ export default function Optimizer() {
             )}
           </button>
         )}
+
+        {(store.prompt || store.context || store.result || store.scores) && (
+          <button
+            onClick={() => {
+              setFailure(null);
+              store.reset();
+            }}
+            disabled={busy}
+            className="ml-auto px-4 py-3 rounded-xl font-medium text-sm text-text-muted hover:text-text hover:bg-surface border border-transparent hover:border-border disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+            id="reset-btn"
+            title="Reset prompt and results"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Reset
+          </button>
+        )}
       </div>
 
       {/* Output Tabs & Content */}
@@ -251,7 +267,7 @@ export default function Optimizer() {
             <div className="glass-card flex flex-wrap items-center justify-between gap-3 p-4">
               <p role="alert" className="text-sm text-text">{failure.message}</p>
               <button type="button" onClick={retry} disabled={busy}
-                className="rounded-lg border border-border px-4 py-2 text-sm font-semibold text-text">
+                className="rounded-lg border border-border px-4 py-2 text-sm font-semibold text-text hover:bg-surface-hover transition-colors cursor-pointer disabled:opacity-40">
                 Retry
               </button>
             </div>

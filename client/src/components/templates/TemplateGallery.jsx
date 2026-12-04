@@ -179,12 +179,22 @@ Include:
 
 export default function TemplateGallery() {
   const [activeCategory, setActiveCategory] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedIds, setExpandedIds] = useState({});
   const { loadPrompt } = usePromptStore();
   const navigate = useNavigate();
 
-  const filtered = activeCategory === 'all'
-    ? TEMPLATES
-    : TEMPLATES.filter((t) => t.category === activeCategory);
+  const filtered = TEMPLATES.filter((t) => {
+    const matchesCategory = activeCategory === 'all' || t.category === activeCategory;
+    if (!matchesCategory) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      t.title.toLowerCase().includes(q) ||
+      t.description.toLowerCase().includes(q) ||
+      t.prompt.toLowerCase().includes(q)
+    );
+  });
 
   const handleUse = (template) => {
     loadPrompt(template.prompt);
@@ -194,53 +204,83 @@ export default function TemplateGallery() {
 
   return (
     <div className="space-y-6">
-      {/* Category Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            onClick={() => setActiveCategory(cat.id)}
-            className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-              activeCategory === cat.id
-                ? 'bg-primary/10 text-primary-light border border-primary/20'
-                : 'bg-surface text-text-secondary border border-transparent hover:bg-surface-hover'
-            }`}
-          >
-            {cat.label}
-          </button>
-        ))}
+      {/* Search & Category Tabs */}
+      <div className="space-y-3">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search templates..."
+          className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-sm text-text placeholder-text-dim outline-none focus:border-primary/50 transition-colors"
+          id="template-search"
+        />
+
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setActiveCategory(cat.id)}
+              className={`px-4 py-2 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                activeCategory === cat.id
+                  ? 'bg-primary/10 text-primary-light border border-primary/20'
+                  : 'bg-surface text-text-secondary border border-transparent hover:bg-surface-hover'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Template Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filtered.map((t) => {
-          const Icon = t.icon;
-          return (
-            <div key={t.id} className="glass-card p-5 group hover:glow-blue transition-all">
-              <div className="flex items-start gap-3 mb-3">
-                <div className={`p-2 rounded-xl bg-gradient-to-br ${t.color} flex-shrink-0`}>
-                  <Icon className="w-5 h-5 text-white" />
+      {filtered.length === 0 ? (
+        <div className="glass-card p-12 text-center">
+          <p className="text-text-secondary text-sm">No matching templates found</p>
+          <p className="text-text-muted text-xs mt-1">Try a different search term or category</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filtered.map((t) => {
+            const Icon = t.icon;
+            const isExpanded = !!expandedIds[t.id];
+            const isLong = t.prompt.length > 200;
+            return (
+              <div key={t.id} className="glass-card p-5 group hover:glow-blue transition-all">
+                <div className="flex items-start gap-3 mb-3">
+                  <div className={`p-2 rounded-xl bg-gradient-to-br ${t.color} flex-shrink-0`}>
+                    <Icon className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-text">{t.title}</h3>
+                    <p className="text-xs text-text-muted mt-0.5">{t.description}</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-text">{t.title}</h3>
-                  <p className="text-xs text-text-muted mt-0.5">{t.description}</p>
-                </div>
+
+                <pre className={`text-xs text-text-dim font-mono bg-surface rounded-lg p-3 mb-2 whitespace-pre-wrap border border-border leading-relaxed ${isExpanded ? 'max-h-72' : 'max-h-28'} overflow-y-auto`}>
+                  {isExpanded || !isLong ? t.prompt : `${t.prompt.substring(0, 200)}...`}
+                </pre>
+
+                {isLong && (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
+                    className="text-[11px] text-primary-light hover:underline mb-3 cursor-pointer"
+                  >
+                    {isExpanded ? 'Show less' : 'Show full template'}
+                  </button>
+                )}
+
+                <button
+                  onClick={() => handleUse(t)}
+                  className="w-full py-2 rounded-xl text-xs font-medium bg-surface-hover text-text-secondary hover:bg-primary/10 hover:text-primary-light border border-border hover:border-primary/20 transition-all cursor-pointer"
+                >
+                  Use This Template
+                </button>
               </div>
-
-              <pre className="text-xs text-text-dim font-mono bg-surface rounded-lg p-3 mb-3 max-h-28 overflow-y-auto whitespace-pre-wrap border border-border leading-relaxed">
-                {t.prompt.substring(0, 200)}...
-              </pre>
-
-              <button
-                onClick={() => handleUse(t)}
-                className="w-full py-2 rounded-xl text-xs font-medium bg-surface-hover text-text-secondary hover:bg-primary/10 hover:text-primary-light border border-border hover:border-primary/20 transition-all"
-              >
-                Use This Template
-              </button>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
