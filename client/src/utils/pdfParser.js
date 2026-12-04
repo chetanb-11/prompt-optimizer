@@ -31,5 +31,5 @@ export async function extractTextFromPDF(file) {
     }
   }
 
-  return pageTexts.join('\n\n');
+  return pageTexts.join('\n\n').slice(0, 12000);
 }

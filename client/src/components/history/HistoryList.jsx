@@ -118,6 +118,11 @@ export default function HistoryList() {
                     <span className="text-[10px] text-text-dim">
                       {formatRelativeTime(entry.timestamp)}
                     </span>
+                    {entry.durationMs != null && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-hover text-text-muted font-mono">
+                        {(entry.durationMs / 1000).toFixed(2)}s
+                      </span>
+                    )}
                     {entry.scores && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-medium">
                         Score: {entry.scores.overall}

@@ -102,3 +102,30 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
 - `client/src/store/historyStore.js`, `HistoryList.jsx`, `History.jsx`, `TemplateGallery.jsx`, `Dashboard.jsx`, `ConfirmActionButton.jsx`: Added Favorites-only filter, inline Expand/Collapse for history items, JSON and Markdown history export, template search + full/less toggle, and a shared two-step inline confirmation component replacing `window.confirm()`.
 - `client/src/components/layout/Layout.jsx`, `ChainBuilder.jsx`, `ABTesting.jsx`, `ABTestPanel.jsx`, `FormatConverter.jsx`: Moved desktop `ServerStatus` out of `fixed` positioning to prevent top-right overlap, added step reordering (`ArrowUp`/`ArrowDown`) and explicit tone options (`tone_formal`, `tone_technical`, `tone_creative`) in `ChainBuilder`, wired cross-tool `location.state` pre-fill, and added a `Use` button on A/B variants.
 - Verification: `npm --prefix server test` passed 6/6, `npm --prefix client run build` succeeded (`vite build` in 18.14s), and `PLAYWRIGHT_CHANNEL=msedge npm --prefix client run test:smoke` passed 4/4 Edge smoke tests (`14.3s`).
+
+## Latency & 60s Timeout Fix
+
+- `server/src/services/geminiService.js`: Switched default `MODEL` to `process.env.GEMINI_MODEL || 'gemini-2.5-flash'` with `thinkingConfig: { thinkingBudget: 0 }` (overridable via `GEMINI_THINKING_BUDGET`) to eliminate silent thinking latency, and combined `requestSignal()` with `options.signal` via `AbortSignal.any` so server deadlines apply to streaming routes.
+- `server/src/services/geminiRequests.js`: Switched `FALLBACK_MODEL` to `process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite'`, reduced `MAX_ATTEMPTS` from `4` to `2`, added 20s/25s per-attempt timeouts so hung calls fail over quickly, and lowered `TOKEN_COUNT_TIMEOUT_MS` to `1000ms`.
+- `server/src/services/optimizeService.js` & `server/src/routes/optimize.js`: Overlapped `countTokens(prompt)` with generation and added `: connected` + 10s `: keepalive` SSE heartbeats to prevent proxy idle drops.
+- `client/src/api/client.js` & `client/src/api/stream.js`: Replaced the fixed 60s timeout with a 45s activity-resetting idle watchdog and 90s max cap.
+- Verification: `npm --prefix server test` passed 6/6 (`2.35s`), `npm --prefix client run build` succeeded (`18.36s`), and `PLAYWRIGHT_CHANNEL=msedge npm --prefix client run test:smoke` passed 4/4 (`14.5s`).
+
+## Streaming, Latency & Resilience Optimization
+
+- `server/src/services/geminiService.js`: Added `[gemini] ttft=Xs total=Ys inputChars=N` timing logs for `generateJSON`, `generateText`, and `generateJSONStream`; enabled `thinkingConfig` on `generateText` and set default `temperature: 0.4` and `maxOutputTokens: 1024` across all Gemini calls.
+- `server/src/prompts/systemPrompts.js`: Shortened `MODE_PROMPTS` and ended each with `"Output ONLY the improved prompt. No preamble, no explanation, no alternatives."` while keeping system instructions static.
+- `client/src/utils/pdfParser.js`, `client/src/components/prompt/PromptInput.jsx`, `client/src/api/client.js`, `server/src/services/optimizeService.js`: Enforced a 12,000-character limit on extracted PDF text, pasted/typed prompt & context input, and backend optimization input.
+- `server/src/services/chainService.js`: Merged multi-step `executeChain` sequential Gemini calls into a single `generateJSON` call using `CHAIN_COMBINED_SCHEMA`.
+- `server/src/routes/optimize.js`: Updated SSE `Cache-Control` header to `no-cache, no-transform` (verified `compression` is not used in `app.js`).
+- `server/src/app.js` & `client/src/App.jsx`: Added `GET /healthz` returning `{ ok: true }`, trimmed `CORS_ORIGIN` entries, and added a fire-and-forget `/healthz` wake-up fetch on app load.
+- `server/src/services/geminiRequests.js` & `server/tests/optimizer.test.js`: Updated `MAX_ATTEMPTS = 3` (up to 2 retries with jittered exponential backoff), `ATTEMPT_TIMEOUT_MS = 10000` (10s), and `isRetryable` to cover `429`, `500`, `503`, `504`, and `TimeoutError` before falling back to `gemini-2.5-flash-lite`; updated the retry test expectation in `optimizer.test.js`.
+- `server/src/services/optimizeService.js`: Added a 300-entry, 1-hour TTL in-memory `Map` cache keyed by SHA-256 hash of the normalized prompt and options, streaming cached results immediately on hit.
+- Verification: `npm --prefix server test` passed 6/6 (`3.02s`).
+
+## History Request Duration Tracking
+
+- `client/src/pages/Optimizer.jsx`: Captured `startedAt = performance.now()` on optimize/refine start and passed `durationMs = Math.round(performance.now() - request.startedAt)` to `addEntry` in `onDone`.
+- `client/src/store/historyStore.js`: Added `durationMs` field to history entries in `addEntry` (defaults to `null` if omitted).
+- `client/src/components/history/HistoryList.jsx`: Displayed `(entry.durationMs / 1000).toFixed(2)s` badge in each history item's header when `durationMs` is present.
+- Verification: `npm --prefix client run build` succeeded (`vite build` in `19.74s`).

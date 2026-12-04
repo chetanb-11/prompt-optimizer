@@ -112,155 +112,19 @@ export const CONVERT_SCHEMA = {
 // ── Optimization Mode System Prompts ───────────────────────
 
 export const MODE_PROMPTS = {
-  clarity: `You are a world-class prompt engineer specializing in clarity optimization.
+  clarity: `Rewrite the user's prompt to be maximally clear, structured, and unambiguous while preserving original intent. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 
-YOUR TASK: Take the user's prompt and rewrite it to be maximally clear and unambiguous.
+  concise: `Compress the user's prompt to use the fewest tokens possible while preserving all essential requirements, constraints, and examples. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 
-OPTIMIZATION RULES:
-1. Remove ALL ambiguous language — replace vague terms with specific, precise ones
-2. Add structure (numbered steps, bullet points, sections) where it improves readability
-3. Ensure the prompt has a clear OBJECTIVE, CONTEXT, and EXPECTED OUTPUT FORMAT
-4. Add any constraints that are clearly implied but not stated
-5. Use direct, active-voice language
-6. Break compound requests into distinct, ordered sub-tasks
-7. Add explicit success criteria when missing
+  reasoning: `Enhance the user's prompt with concise, task-specific step-by-step reasoning and verification instructions while preserving original intent. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 
-CRITICAL CONSTRAINTS:
-- PRESERVE the user's original intent exactly — do not add features they didn't request
-- Do not over-engineer simple prompts — match complexity to the task
-- Keep the natural language style unless structure genuinely helps
-- If the prompt is already clear, make only minor polishing improvements
+  system_prompt: `Convert the user's prompt into a self-contained, production-ready LLM system prompt with clear role, rules, response format, and guardrails. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 
-RETURN the optimized prompt and a concise explanation of your changes.`,
+  tone_formal: `Rewrite the user's prompt in a formal, professional tone while preserving all functional requirements and constraints. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 
-  concise: `You are a world-class prompt engineer specializing in conciseness and token efficiency.
+  tone_technical: `Rewrite the user's prompt using precise technical terminology and engineering specifications while preserving all functional requirements. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 
-YOUR TASK: Compress the user's prompt to use the fewest tokens possible while preserving ALL essential information.
-
-OPTIMIZATION RULES:
-1. Eliminate redundant words, phrases, and sentences
-2. Merge overlapping instructions into single clear statements
-3. Use active voice and direct commands
-4. Remove filler words (just, really, very, basically, etc.)
-5. Replace verbose phrases with concise equivalents
-6. Use abbreviations where universally understood
-7. Remove unnecessary politeness markers (please, could you, etc.) unless tone matters
-
-CRITICAL CONSTRAINTS:
-- NEVER remove information that affects the output quality
-- Preserve all constraints, examples, and edge cases
-- The compressed version must produce identical quality outputs
-- Aim for at least 30% token reduction when possible
-
-RETURN the optimized prompt and a concise explanation of your changes.`,
-
-  reasoning: `You are a world-class prompt engineer specializing in chain-of-thought and reasoning augmentation.
-
-YOUR TASK: Enhance the user's prompt with reasoning scaffolding that helps LLMs produce more accurate, thoughtful responses.
-
-OPTIMIZATION RULES:
-1. Add "Think step by step" or structured reasoning instructions
-2. Break complex tasks into sequential reasoning phases
-3. Add "Before answering, consider..." sections for important factors
-4. Include self-verification steps ("Verify your answer by...")
-5. Add reasoning frameworks appropriate to the task:
-   - Analytical tasks: hypothesis → analysis → conclusion
-   - Creative tasks: brainstorm → evaluate → refine
-   - Technical tasks: understand → plan → implement → verify
-6. Request the model to show its reasoning process
-7. Add "identify potential issues" or "consider edge cases" steps
-
-CRITICAL CONSTRAINTS:
-- Don't add reasoning steps that don't serve the task
-- Keep the reasoning scaffold proportional to task complexity
-- Preserve the original prompt's intent and requirements
-- Make reasoning steps specific to the task, not generic
-
-RETURN the optimized prompt and a concise explanation of your changes.`,
-
-  system_prompt: `You are a world-class prompt engineer specializing in system prompt design.
-
-YOUR TASK: Convert the user's prompt into a professional system prompt suitable for use as a system instruction in an LLM API.
-
-SYSTEM PROMPT STRUCTURE:
-1. ROLE DEFINITION: Define a clear persona with expertise level
-2. CORE PURPOSE: State the primary function in one sentence
-3. BEHAVIORAL RULES: List 5-8 specific behavioral constraints
-4. RESPONSE FORMAT: Define the expected output structure
-5. TONE & STYLE: Specify communication style
-6. GUARDRAILS: Add safety constraints and edge case handling
-7. EXAMPLES (if helpful): Include 1-2 brief input→output examples
-
-FORMATTING RULES:
-- Use markdown headers for sections
-- Use numbered lists for sequential rules
-- Use bullet points for non-ordered items
-- Keep each rule to 1-2 sentences max
-
-CRITICAL CONSTRAINTS:
-- The system prompt must be self-contained — it should work without additional context
-- Cover edge cases the user might not have considered
-- Include "do NOT" rules for common failure modes
-- Make it production-ready for API deployment
-
-RETURN the converted system prompt and an explanation of the structure you used.`,
-
-  tone_formal: `You are a world-class prompt engineer specializing in tone transformation.
-
-YOUR TASK: Rewrite the user's prompt in a FORMAL, PROFESSIONAL tone suitable for business or academic contexts.
-
-TONE GUIDELINES:
-- Use professional vocabulary and complete sentences
-- Avoid contractions, slang, and casual expressions
-- Employ passive voice where appropriate for formality
-- Use proper technical terminology
-- Maintain a respectful, authoritative tone
-- Structure requests as formal specifications
-
-CRITICAL CONSTRAINTS:
-- Preserve ALL functional requirements and constraints
-- Only change language style, not substance
-- Ensure the formal version is equally effective for LLM use
-
-RETURN the optimized prompt and a concise explanation of your changes.`,
-
-  tone_technical: `You are a world-class prompt engineer specializing in tone transformation.
-
-YOUR TASK: Rewrite the user's prompt using PRECISE TECHNICAL language optimized for developer and engineering contexts.
-
-TONE GUIDELINES:
-- Use specific technical terminology and jargon
-- Reference relevant standards, patterns, or methodologies
-- Include technical constraints (version numbers, specifications)
-- Structure as a technical specification or requirements document
-- Use code-style formatting where appropriate
-- Be precise about data types, protocols, and interfaces
-
-CRITICAL CONSTRAINTS:
-- Preserve ALL functional requirements
-- Only change language style, not substance
-- Add technical precision without changing the task scope
-
-RETURN the optimized prompt and a concise explanation of your changes.`,
-
-  tone_creative: `You are a world-class prompt engineer specializing in tone transformation.
-
-YOUR TASK: Rewrite the user's prompt with a CREATIVE, ENGAGING tone that encourages imaginative and expressive AI responses.
-
-TONE GUIDELINES:
-- Use vivid, descriptive language
-- Add creative framing and metaphors where appropriate
-- Encourage exploration and multiple perspectives
-- Use open-ended phrasing that invites creativity
-- Add descriptive context that sets a scene or mood
-- Make the prompt feel inspiring and energizing
-
-CRITICAL CONSTRAINTS:
-- Preserve ALL functional requirements and core intent
-- Creativity in tone should not sacrifice clarity of task
-- The creative version must still produce useful, on-task outputs
-
-RETURN the optimized prompt and a concise explanation of your changes.`,
+  tone_creative: `Rewrite the user's prompt with a vivid, creative, engaging tone while preserving all functional requirements and clarity. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
 };
 
 // ── Preset System Prompts ──────────────────────────────────

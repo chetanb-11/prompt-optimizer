@@ -74,18 +74,21 @@ test('permanent errors and pre-aborted requests stop immediately', async t => {
   assert.equal(call.mock.callCount(), 2);
 });
 
-test('transient errors back off before falling back after four primary attempts', async t => {
+test('transient errors back off before falling back after three primary attempts', async t => {
   const attempts = [];
+  const thinkingBudgets = [];
   const times = [];
-  t.mock.method(models, 'generateContentInternal', async ({model}) => {
+  t.mock.method(models, 'generateContentInternal', async ({model, config}) => {
     attempts.push(model);
+    thinkingBudgets.push(config?.thinkingConfig?.thinkingBudget);
     times.push(performance.now());
-    if (attempts.length < 5) throw Object.assign(Error(), {status:attempts.length % 2 ? 429 : 503});
+    if (attempts.length < 4) throw Object.assign(Error(), {status:attempts.length % 2 ? 429 : 503});
     return {text:'{"ok":true}'};
   });
   assert.deepEqual(await generateJSON('system','prompt',{}), {ok:true});
-  assert.deepEqual(attempts, [...Array(4).fill('gemini-3.7-flash'), 'gemini-2.5-flash']);
-  for (let i = 1; i <= 3; i++) assert.ok(times[i] - times[i-1] >= 740 * 2 ** (i-1));
+  assert.deepEqual(attempts, ['gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+  assert.equal(thinkingBudgets[0], 0);
+  assert.ok(times[1] - times[0] >= 350);
 });
 
 test('decoded deltas preserve escaped text across single-character chunks', () => {

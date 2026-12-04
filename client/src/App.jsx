@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import Optimizer from './pages/Optimizer';
@@ -8,6 +9,11 @@ import ABTesting from './pages/ABTesting';
 import Analytics from './pages/Analytics';
 
 export default function App() {
+  useEffect(() => {
+    const baseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/api\/?$/, '');
+    fetch(`${baseUrl}/healthz`).catch(() => {});
+  }, []);
+
   return (
     <Layout>
       <Routes>

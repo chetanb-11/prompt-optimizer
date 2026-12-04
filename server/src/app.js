@@ -18,8 +18,11 @@ app.set('trust proxy', process.env.RENDER === 'true' ? 1 : false);
 const PORT = process.env.PORT || 3002;
 
 // ── Middleware ──────────────────────────────────────────────
-const corsOptions = process.env.NODE_ENV === 'production' && process.env.CORS_ORIGIN
-  ? { origin: process.env.CORS_ORIGIN.split(','), credentials: true }
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+  : [];
+const corsOptions = process.env.NODE_ENV === 'production' && allowedOrigins.length > 0
+  ? { origin: allowedOrigins, credentials: true }
   : {};  // Allow all origins in development
 app.use(cors(corsOptions));
 app.use('/api', requestDiagnostics);
@@ -36,6 +39,10 @@ app.use('/api/chain', chainRoutes);
 // ── Health Check ───────────────────────────────────────────
 app.get('/', (_req, res) => {
   res.json({ status: 'ok', service: 'PromptForge API'});
+});
+
+app.get('/healthz', (_req, res) => {
+  res.json({ ok: true });
 });
 
 app.get('/api/health', (_req, res) => {

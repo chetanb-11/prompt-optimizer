@@ -32,7 +32,7 @@ const useHistoryStore = create((set, get) => ({
   toggleFavoritesOnly: () => set((s) => ({ favoritesOnly: !s.favoritesOnly })),
 
   // Add a new entry to history
-  addEntry: ({ original, optimized, mode, preset, scores, explanation }) => {
+  addEntry: ({ original, optimized, mode, preset, scores, explanation, durationMs }) => {
     const entry = {
       id: Date.now().toString(36) + Math.random().toString(36).substr(2, 5),
       original,
@@ -41,6 +41,7 @@ const useHistoryStore = create((set, get) => ({
       preset: preset || null,
       scores: scores || null,
       explanation: explanation || '',
+      durationMs: typeof durationMs === 'number' ? durationMs : null,
       tags: [],
       timestamp: new Date().toISOString(),
       favorite: false,

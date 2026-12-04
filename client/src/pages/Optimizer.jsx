@@ -40,7 +40,7 @@ export default function Optimizer() {
       return;
     }
 
-    const request = {};
+    const request = { startedAt: performance.now() };
     activeRequest.current = request;
     setFailure(null);
     store.setLoading(true);
@@ -77,12 +77,14 @@ export default function Optimizer() {
           store.clearIterations();
           store.setResult({ ...result, toneStyle, context });
         }
+        const durationMs = Math.round(performance.now() - request.startedAt);
         addEntry({
           original: refine ? store.result?.original ?? prompt : prompt,
           optimized: result.optimized,
           mode,
           preset,
           explanation: result.explanation,
+          durationMs,
         });
         store.setScores(null);
         store.clearStreaming();
@@ -111,7 +113,7 @@ export default function Optimizer() {
       return;
     }
 
-    const request = {};
+    const request = { startedAt: performance.now() };
     activeRequest.current = request;
     setFailure(null);
     store.setScoring(true);

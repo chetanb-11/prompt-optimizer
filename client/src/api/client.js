@@ -140,39 +140,65 @@ function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError
   const controller = new AbortController();
   const { signal } = controller;
   let timedOut = false;
+  let idleTimer = null;
 
-  const timeout = setTimeout(() => {
+  const failTimeout = (message) => {
     timedOut = true;
     controller.abort();
     onError?.({
-      message: 'Optimization timed out after 60 seconds. Please try again.',
+      message,
       code: 'STREAM_TIMEOUT',
     });
-  }, 60000);
-  signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
+  };
+
+  const resetIdleTimer = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      failTimeout('Optimization stream stalled with no response for 45 seconds. Please try again.');
+    }, 45000);
+  };
+
+  const maxTimer = setTimeout(() => {
+    failTimeout('Optimization timed out after 90 seconds. Please try again.');
+  }, 90000);
+
+  const clearTimers = () => {
+    clearTimeout(idleTimer);
+    clearTimeout(maxTimer);
+  };
+
+  resetIdleTimer();
+  signal.addEventListener('abort', clearTimers, { once: true });
 
   async function run() {
-    const validationError = validatePromptPayload(data);
+    const payload = {
+      ...data,
+      prompt: typeof data?.prompt === 'string' ? data.prompt.slice(0, 12000) : data?.prompt,
+      ...(typeof data?.context === 'string' ? { context: data.context.slice(0, 12000) } : {}),
+    };
+    const validationError = validatePromptPayload(payload);
     if (validationError) throw { message: validationError, code: 'VALIDATION_ERROR' };
 
     const response = await fetchWithRetry(API_BASE + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...data, stream: true }),
+      body: JSON.stringify({ ...payload, stream: true }),
       signal,
     });
     if (!response.ok) throw await streamError(response);
+    resetIdleTimer();
     await consumeSSEStream(
       response,
       {
         onChunk,
         onReset,
+        onActivity: resetIdleTimer,
         onDone: (result) => {
-          clearTimeout(timeout);
+          clearTimers();
           onDone?.(result);
         },
         onError: (error) => {
-          clearTimeout(timeout);
+          clearTimers();
           onError?.(error);
         },
       },
@@ -198,7 +224,7 @@ function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError
         status: err.status,
       });
     })
-    .finally(() => clearTimeout(timeout));
+    .finally(clearTimers);
 
   return controller;
 }

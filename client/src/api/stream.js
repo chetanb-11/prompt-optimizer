@@ -21,7 +21,7 @@ function parseSSEBuffer(buffer) {
   return { events, remaining };
 }
 
-export async function consumeSSEStream(response, { onChunk, onReset, onDone, onError }, signal) {
+export async function consumeSSEStream(response, { onChunk, onReset, onDone, onError, onActivity }, signal) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -29,6 +29,7 @@ export async function consumeSSEStream(response, { onChunk, onReset, onDone, onE
   try {
     while (true) {
       const { done, value } = await reader.read();
+      if (value?.length) onActivity?.();
       if (done) {
         if (!signal?.aborted) {
           onError?.({ message: 'Stream ended before the result arrived.', code: 'STREAM_ERROR' });

@@ -3,12 +3,14 @@ import { AppError } from '../middleware/errorHandler.js';
 import { logModelEvent, recordModelTiming, requestSignal } from '../middleware/requestDiagnostics.js';
 import { roughTokenCount } from '../utils/tokenEstimator.js';
 
-const FALLBACK_MODEL = 'gemini-2.5-flash';
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
 
-// ── Retry Configuration ───────────────────────────────────
-const MAX_ATTEMPTS = 4;
-const TOKEN_COUNT_TIMEOUT_MS = 2000;
-const BASE_DELAY_MS = 1000; // 1s, 2s, 4s, 8s exponential backoff
+// ── Retry & Timeout Configuration ─────────────────────────
+const MAX_ATTEMPTS = 3; // 1 initial attempt + up to 2 retries
+const ATTEMPT_TIMEOUT_MS = 10000;
+const FALLBACK_TIMEOUT_MS = 25000;
+const TOKEN_COUNT_TIMEOUT_MS = 1000;
+const BASE_DELAY_MS = 500; // Exponential backoff with jitter before fallback
 
 /**
  * Sleep for a specified duration.
@@ -18,11 +20,11 @@ function sleep(ms) {
 }
 
 /**
- * Determine if an error is retryable (503 overloaded, 429 rate limit).
+ * Determine if an error is retryable (429, 500, 503, 504, or timeout).
  */
 function isRetryable(error) {
   const status = error?.status || error?.httpStatusCode;
-  return status === 503 || status === 429;
+  return status === 429 || status === 500 || status === 503 || status === 504 || error?.name === 'TimeoutError';
 }
 
 /**
@@ -97,8 +99,17 @@ export async function generateWithRetry(apiFn, primaryModel, signal = requestSig
 async function attemptGeneration(apiFn, primaryModel, signal) {
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted();
+    const attemptController = new AbortController();
+    const timer = setTimeout(
+      () => attemptController.abort(Object.assign(new Error('Attempt timed out'), { name: 'TimeoutError' })),
+      ATTEMPT_TIMEOUT_MS
+    );
+    const attemptSignal = signal
+      ? AbortSignal.any([signal, attemptController.signal])
+      : attemptController.signal;
+
     try {
-      return await apiFn(primaryModel, signal);
+      return await withSignal(attemptSignal, () => apiFn(primaryModel, attemptSignal));
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof AppError) throw error;
@@ -111,8 +122,8 @@ async function attemptGeneration(apiFn, primaryModel, signal) {
         continue;
       }
 
-      // A missing model can use the fallback immediately. Retrying invalid
-      // input or credentials would send the same failing request again.
+      // A missing, timed-out, rate-limited, or server-errored model falls back quickly.
+      // Retrying invalid input or credentials would send the same failing request again.
       const canFallback = status === 404 || status === 408 || status === 429 || status >= 500 || error?.name === 'TimeoutError';
       if (!canFallback || primaryModel === FALLBACK_MODEL) {
         logModelEvent('model_failed', primaryModel, error);
@@ -120,13 +131,26 @@ async function attemptGeneration(apiFn, primaryModel, signal) {
       }
       logModelEvent('model_fallback', FALLBACK_MODEL, error);
       break;
+    } finally {
+      clearTimeout(timer);
     }
   }
+  const fallbackController = new AbortController();
+  const fallbackTimer = setTimeout(
+    () => fallbackController.abort(Object.assign(new Error('Fallback attempt timed out'), { name: 'TimeoutError' })),
+    FALLBACK_TIMEOUT_MS
+  );
+  const fallbackSignal = signal
+    ? AbortSignal.any([signal, fallbackController.signal])
+    : fallbackController.signal;
   try {
-    return await apiFn(FALLBACK_MODEL, signal);
+    return await withSignal(fallbackSignal, () => apiFn(FALLBACK_MODEL, fallbackSignal));
   } catch (error) {
+    signal?.throwIfAborted();
     logModelEvent('fallback_failed', FALLBACK_MODEL, error);
     throw error instanceof AppError ? error : classifyGeminiError(error);
+  } finally {
+    clearTimeout(fallbackTimer);
   }
 }
 

@@ -36,7 +36,7 @@ export default function PromptInput({ onSubmit }) {
         text = await file.text();
       }
 
-      setContext(text);
+      setContext(text.slice(0, 12000));
       setShowContext(true);
     } catch (err) {
       console.error('File parsing error:', err);
@@ -72,7 +72,7 @@ export default function PromptInput({ onSubmit }) {
           <textarea
             ref={textareaRef}
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => setPrompt(e.target.value.slice(0, 12000))}
             onKeyDown={handleKeyDown}
             placeholder="Enter your prompt here... (e.g., 'Write a Python function that sorts a list')"
             rows={6}

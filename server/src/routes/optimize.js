@@ -11,10 +11,11 @@ const router = Router();
  */
 function initSSE(res) {
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
   res.flushHeaders();
+  res.write(': connected\n\n');
 }
 
 /**
@@ -34,6 +35,9 @@ async function streamOptimization(req, res, generate) {
   };
   // The request body is already read. Watch the response socket for disconnects.
   res.once('close', abortOnDisconnect);
+  const keepalive = setInterval(() => {
+    if (!res.destroyed && !res.writableEnded) res.write(': keepalive\n\n');
+  }, 10000);
   try {
     initSSE(res);
     const result = await generate(req.body, (text) => sendSSE(res, 'chunk', { text }), {
@@ -50,6 +54,7 @@ async function streamOptimization(req, res, generate) {
       });
     }
   } finally {
+    clearInterval(keepalive);
     res.off('close', abortOnDisconnect);
     if (!res.destroyed && !res.writableEnded) res.end();
   }
