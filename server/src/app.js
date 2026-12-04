@@ -13,6 +13,8 @@ import chainRoutes from './routes/chain.js';
 dotenv.config();
 
 const app = express();
+if (!process.env.GEMINI_API_KEY?.trim()) console.warn('GEMINI_API_KEY is missing. AI requests are unavailable.');
+app.set('trust proxy', process.env.RENDER === 'true' ? 1 : false);
 const PORT = process.env.PORT || 3002;
 
 // ── Middleware ──────────────────────────────────────────────
@@ -40,6 +42,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
+    aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     version: '1.0.0',
   });
 });

@@ -21,7 +21,7 @@ function parseSSEBuffer(buffer) {
   return { events, remaining };
 }
 
-export async function consumeSSEStream(response, { onChunk, onDone, onError }, signal) {
+export async function consumeSSEStream(response, { onChunk, onReset, onDone, onError }, signal) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -43,6 +43,8 @@ export async function consumeSSEStream(response, { onChunk, onDone, onError }, s
       for (const { event, data } of events) {
         if (event === 'chunk') {
           onChunk?.(data.text);
+        } else if (event === 'reset') {
+          onReset?.();
         } else if (event === 'done') {
           onDone?.(data);
           return;

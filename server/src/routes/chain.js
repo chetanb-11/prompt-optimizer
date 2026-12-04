@@ -9,7 +9,8 @@ router.post(
   '/',
   validateBody([
     { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
-    { field: 'steps', type: 'array', required: true },
+    { field: 'steps', type: 'array', required: true, minItems: 1, maxItems: 5,
+      itemEnum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone', 'tone_formal', 'tone_technical', 'tone_creative'] },
   ]),
   async (req, res, next) => {
     try {

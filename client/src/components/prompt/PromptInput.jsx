@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import usePromptStore from '../../store/promptStore';
 import { estimateTokens, countWords, countChars } from '../../utils/tokenCounter';
 import { extractTextFromPDF } from '../../utils/pdfParser';
@@ -21,6 +22,7 @@ export default function PromptInput() {
 
     setIsParsingFile(true);
     try {
+      if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file of 5 MB or less.');
       let text = '';
 
       if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
@@ -38,8 +40,7 @@ export default function PromptInput() {
       setShowContext(true);
     } catch (err) {
       console.error('File parsing error:', err);
-      setContext(`[Error reading file: ${err.message || 'Could not parse this file.'}]`);
-      setShowContext(true);
+      toast.error(err.message || 'Could not read the file.');
     } finally {
       setIsParsingFile(false);
       // Reset file input so the same file can be re-uploaded

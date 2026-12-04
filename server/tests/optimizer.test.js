@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GoogleGenAI } from '@google/genai';
+import compare from '../src/routes/compare.js';
+import optimize from '../src/routes/optimize.js';
+import score from '../src/routes/score.js';
+import convert from '../src/routes/convert.js';
+import chain from '../src/routes/chain.js';
+import { errorHandler } from '../src/middleware/errorHandler.js';
+import { generateJSON } from '../src/services/geminiService.js';
+import { optimizedTextDecoder } from '../src/services/optimizedTextDecoder.js';
+import { estimateCost, roughTokenCount } from '../src/utils/tokenEstimator.js';
+
+process.env.GEMINI_API_KEY = 'offline-test';
+const models = Object.getPrototypeOf(new GoogleGenAI({ apiKey: 'offline-test' }).models);
+
+// Exercise the Express router, validation and error response without a network listener.
+function post(router, url, body) {
+  return new Promise((resolve, reject) => {
+    const req = { method: 'POST', url, body, query: {} };
+    const res = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(data) { resolve({ status: this.statusCode, data }); },
+    };
+    router.handle(req, res, error => {
+      if (!error) return reject(new Error('Route did not respond'));
+      errorHandler(error, req, res, reject);
+    });
+  });
+}
+
+test('invalid requests fail before reaching Gemini', async t => {
+  const gemini = t.mock.method(models, 'generateContentInternal', () => { throw Error('Unexpected call'); });
+  for (const [router, path, body] of [
+    [compare, '/', { prompt: 'test', variants: 2.5 }],
+    [chain, '/', { prompt: 'test', steps: ['clarity', 'unknown'] }],
+    [chain, '/', { prompt: 'test', steps: [] }],
+    [chain, '/', { prompt: 'test', steps: Array(6).fill('clarity') }],
+    [optimize, '/', { prompt: ' ', mode: 'clarity' }],
+    [optimize, '/iterate', { prompt: 'test', mode: 'tone', iteration: 1 }],
+    [score, '/', { prompt: 'x'.repeat(50001) }],
+    [convert, '/', { prompt: 'test', format: 'unknown' }],
+  ]) {
+    const response = await post(router, path, body);
+    assert.equal(response.status, 400);
+    assert.equal(response.data.code, 'VALIDATION_ERROR');
+    if (router === compare) assert.match(response.data.message, /variants.*whole number/);
+  }
+  assert.equal(gemini.mock.callCount(), 0);
+});
+
+test('compare defaults and clamps whole counts, trims input and quotes user data', async t => {
+  const requests = [];
+  t.mock.method(models, 'generateContentInternal', async params => {
+    requests.push(params);
+    return { text: '{"variants":[]}' };
+  });
+  for (const [variants, expected] of [[undefined,3], [0,2], [4,4], [7,5]]) {
+    const response = await post(compare, '/', { prompt: '  test """  ', variants });
+    assert.equal(response.status, 200);
+    assert.match(requests.at(-1).contents, new RegExp('CREATE ' + expected + ' VARIANTS'));
+    assert.equal(JSON.parse(requests.at(-1).contents.split('\n')[1]), 'test """');
+  }
+});
+
+test('permanent errors and pre-aborted requests stop immediately', async t => {
+  let status = 400;
+  const call = t.mock.method(models, 'generateContentInternal', async () => { throw Object.assign(Error(), { status }); });
+  for (status of [400,403]) {
+    await assert.rejects(generateJSON('system','prompt',{}), {statusCode:status});
+  }
+  await assert.rejects(generateJSON('system','prompt',{}, {signal:AbortSignal.abort()}), {name:'AbortError'});
+  assert.equal(call.mock.callCount(), 2);
+});
+
+test('transient errors back off before falling back after four primary attempts', async t => {
+  const attempts = [];
+  const times = [];
+  t.mock.method(models, 'generateContentInternal', async ({model}) => {
+    attempts.push(model);
+    times.push(performance.now());
+    if (attempts.length < 5) throw Object.assign(Error(), {status:attempts.length % 2 ? 429 : 503});
+    return {text:'{"ok":true}'};
+  });
+  assert.deepEqual(await generateJSON('system','prompt',{}), {ok:true});
+  assert.deepEqual(attempts, [...Array(4).fill('gemini-3.7-flash'), 'gemini-2.5-flash']);
+  for (let i = 1; i <= 3; i++) assert.ok(times[i] - times[i-1] >= 740 * 2 ** (i-1));
+});
+
+test('decoded deltas preserve escaped text across single-character chunks', () => {
+  const value = 'Line one\n"quoted" 😀';
+  const raw = JSON.stringify({explanation:'ignore', optimized:value});
+  const decode = optimizedTextDecoder();
+  assert.equal(raw.split('').map(decode).join(''), value);
+});
+
+test('rough token and model cost estimates', () => {
+  assert.equal(roughTokenCount(''), 0);
+  assert.equal(roughTokenCount('12345'), 2);
+  assert.equal(estimateCost(1000000,1000000,'gemini-2.5-flash').totalCost, '$2.800000');
+});

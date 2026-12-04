@@ -15,7 +15,7 @@ export async function convertPrompt({ prompt, format }) {
     );
   }
 
-  const userMessage = `PROMPT TO CONVERT:\n"""${prompt}"""`;
+  const userMessage = `PROMPT TO CONVERT:\n${JSON.stringify(prompt)}`;
 
   const result = await generateJSON(formatPrompt, userMessage, CONVERT_SCHEMA);
 

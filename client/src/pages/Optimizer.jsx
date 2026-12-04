@@ -49,13 +49,22 @@ export default function Optimizer() {
     store.setActiveTab('output');
 
     const iteration = store.iterations.length + 2;
+    const mode = refine ? store.result?.mode ?? store.mode : store.mode;
+    const toneStyle = mode === 'tone' ? (refine ? store.result?.toneStyle ?? store.toneStyle : store.toneStyle) : undefined;
+    const preset = refine ? store.result?.preset ?? store.preset : store.preset;
+    const context = (refine ? store.result?.context ?? store.context : store.context) || undefined;
     const startStream = refine ? reOptimizePromptStream : optimizePromptStream;
     request.controller = startStream({
       prompt,
-      mode: store.mode,
-      toneStyle: store.mode === 'tone' ? store.toneStyle : undefined,
-      ...(refine ? { iteration } : { preset: store.preset, context: store.context || undefined }),
+      mode,
+      toneStyle,
+      preset,
+      context,
+      ...(refine ? { iteration } : {}),
     }, {
+      onReset() {
+        if (activeRequest.current === request) store.resetStreamingText();
+      },
       onChunk(text) {
         if (activeRequest.current === request) store.appendStreamingText(text);
       },
@@ -66,19 +75,19 @@ export default function Optimizer() {
           store.addIteration(result);
         } else {
           store.clearIterations();
-          store.setResult(result);
-          addEntry({
-            original: prompt,
-            optimized: result.optimized,
-            mode: store.mode,
-            preset: store.preset,
-            explanation: result.explanation,
-          });
+          store.setResult({ ...result, toneStyle, context });
         }
+        addEntry({
+          original: refine ? store.result?.original ?? prompt : prompt,
+          optimized: result.optimized,
+          mode,
+          preset,
+          explanation: result.explanation,
+        });
         store.setScores(null);
         store.clearStreaming();
         store.setLoading(false);
-        trackOptimization(store.mode, store.preset);
+        trackOptimization(mode, preset);
         toast.success(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
       },
       onError(error) {

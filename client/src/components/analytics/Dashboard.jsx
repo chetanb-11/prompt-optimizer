@@ -204,7 +204,7 @@ export default function Dashboard() {
                 Most Used Modes
               </h3>
               <div className="space-y-3">
-                {modeData
+                {[...modeData]
                   .sort((a, b) => b.value - a.value)
                   .map((entry, index) => {
                     const maxVal = Math.max(...modeData.map((d) => d.value));

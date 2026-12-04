@@ -120,61 +120,53 @@ export const healthCheck = () => api.get('/health');
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
-/**
- * Optimize a prompt with SSE streaming.
- * Validates input client-side and retries on 503/429 before consuming the stream.
- *
- * @param {object} data - Request body (prompt, mode, etc.)
- * @param {object} callbacks - { onChunk, onDone, onError }
- * @returns {AbortController} Controller to cancel the stream
- */
-export function optimizePromptStream(data, callbacks) {
-  return startPromptStream('/optimize', data, callbacks);
-}
-
-export function reOptimizePromptStream(data, callbacks) {
-  return startPromptStream('/optimize/iterate', data, callbacks);
-}
-
-function startPromptStream(path, data, { onChunk, onDone, onError }) {
-  const controller = new AbortController();
-
-  // Client-side validation — catch empty prompts before hitting the network
-  const validationError = validatePromptPayload(data);
-  if (validationError) {
-    // Defer to next microtask so the caller gets the AbortController back first
-    Promise.resolve().then(() => {
-      onError?.({ message: validationError, code: 'VALIDATION_ERROR' });
-    });
-    return controller;
+async function streamError(response) {
+  const text = await response.text();
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    // A proxy may return an HTML or plain text error page.
   }
 
+  return {
+    status: response.status,
+    code: payload?.code,
+    message: payload?.message || 'Optimization request failed (HTTP ' + response.status + ').',
+  };
+}
+
+function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError }) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timedOut = false;
+
   const timeout = setTimeout(() => {
+    timedOut = true;
     controller.abort();
     onError?.({
       message: 'Optimization timed out after 60 seconds. Please try again.',
       code: 'STREAM_TIMEOUT',
     });
   }, 60000);
-  controller.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
+  signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
 
-  fetchWithRetry(
-    `${API_BASE}${path}`,
-    {
+  async function run() {
+    const validationError = validatePromptPayload(data);
+    if (validationError) throw { message: validationError, code: 'VALIDATION_ERROR' };
+
+    const response = await fetchWithRetry(API_BASE + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...data, stream: true }),
-      signal: controller.signal,
-    }
-  )
-    .then((response) => {
-      if (!response.ok) {
-        return response.json().then((err) => {
-          throw err;
-        });
-      }
-      return consumeSSEStream(response, {
+      signal,
+    });
+    if (!response.ok) throw await streamError(response);
+    await consumeSSEStream(
+      response,
+      {
         onChunk,
+        onReset,
         onDone: (result) => {
           clearTimeout(timeout);
           onDone?.(result);
@@ -183,24 +175,40 @@ function startPromptStream(path, data, { onChunk, onDone, onError }) {
           clearTimeout(timeout);
           onError?.(error);
         },
-      }, controller.signal);
-    })
+      },
+      signal
+    );
+  }
+
+  run()
     .catch((err) => {
-      if (controller.signal.aborted || err.name === 'AbortError') {
-        return; // User cancelled
-      }
-      const isBusy = err.status === 503 || err.status === 429 || err.code === 'AI_OVERLOADED' || err.code === 'RATE_LIMIT_EXCEEDED';
-      const message = isBusy
+      if (timedOut || signal.aborted) return;
+      const rateLimited =
+        err.status === 429 || err.code === 'RATE_LIMIT' || err.code === 'RATE_LIMIT_EXCEEDED';
+      const overloaded =
+        err.status === 503 || err.code === 'AI_OVERLOADED' || err.code === 'AI_UNAVAILABLE';
+      const message = rateLimited
+        ? 'Request limit reached. Please wait a moment before retrying.'
+        : overloaded
         ? 'AI servers are momentarily busy handling requests. Please wait a few moments and try again.'
-        : (err.message || 'Failed to connect to optimization service.');
+        : err.message || 'Failed to connect to optimization service.';
       onError?.({
         message,
         code: err.code || 'NETWORK_ERROR',
+        status: err.status,
       });
     })
     .finally(() => clearTimeout(timeout));
 
   return controller;
+}
+
+export function optimizePromptStream(data, callbacks) {
+  return startOptimizationStream('/optimize', data, callbacks);
+}
+
+export function reOptimizePromptStream(data, callbacks) {
+  return startOptimizationStream('/optimize/iterate', data, callbacks);
 }
 
 export default api;

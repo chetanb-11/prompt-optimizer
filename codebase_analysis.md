@@ -43,8 +43,7 @@ The project follows a monorepo layout with two independent npm packages. The cli
 | Framework | Express v4 |
 | AI Provider | `@google/genai` SDK (Gemini) |
 | Rate Limiting | `express-rate-limit` |
-| File Upload | `multer` |
-| PDF Parsing | `pdf-parse` |
+| PDF extraction | Browser via pdfjs-dist |
 | Config | `dotenv` |
 | Dev Server | `node --watch` |
 
@@ -115,7 +114,7 @@ server/src/
 │   ├── convert.js        # POST /api/convert
 │   └── chain.js          # POST /api/chain
 ├── services/
-│   ├── geminiService.js  # Core AI wrapper — retry logic, fallback, JSON/text generation & generateJSONStream()
+│   ├── geminiService.js  # Core AI wrapper — retry logic, fallback, structured JSON generation & generateJSONStream()
 │   ├── optimizeService.js # Prompt optimization & streaming wrappers + token counting + cost estimation
 │   ├── reOptimize (in optimizeService) # Iterative refinement & reOptimizeStream()
 │   ├── scoreService.js   # Multi-criteria prompt scoring
@@ -159,8 +158,8 @@ User Input → PromptInput.jsx
              ├── Selects system prompt by mode (from systemPrompts.js)
              ├── Appends preset instructions if selected
              ├── Calls geminiService.generateJSONStream() with OPTIMIZE_SCHEMA
-             │   └── callWithRetry() → Gemini API (gemini-2.5-flash) via generateContentStream
-             │       └── Fallback to gemini-2.0-flash on failure
+             │   └── callWithRetry() → Gemini API (gemini-3.7-flash) via generateContentStream
+             │       └── Fallback to gemini-2.5-flash on failure
              │       └── Emits 'chunk' SSE event for each text fragment
              ├── countTokens() on original + optimized text (post-stream completion)
              ├── estimateCost() for token billing estimate
@@ -248,16 +247,14 @@ geminiService.js
 ├── generateJSON(systemPrompt, userPrompt, schema, options)
 │   └── Guarantees structured JSON output via responseJsonSchema
 ├── generateJSONStream(systemPrompt, userPrompt, schema, onChunk, options)
-│   └── Streams content chunks via onChunk, then parses the full text as JSON
-├── generateText(systemPrompt, userPrompt, options)
-│   └── Plain text generation (no schema)
+│   └── Streams decoded optimized text via onChunk, then parses the full text as JSON
 ├── countTokens(text)
 │   └── Uses Gemini token counting API; falls back to ~4 chars/token estimate
 └── callWithRetry(apiFn, primaryModel)
-    ├── Primary model: gemini-2.5-flash
-    ├── MAX_RETRIES: 3 with exponential backoff (1s, 2s, 4s)
+    ├── Primary model: gemini-3.7-flash
+    ├── 4 primary attempts with jittered exponential backoff (1s, 2s, 4s)
     ├── Retries on: 503 (overloaded), 429 (rate limit)
-    └── Fallback model: gemini-2.0-flash on primary exhaustion
+    └── Fallback model: gemini-2.5-flash on primary exhaustion
 ```
 
 ---
@@ -307,7 +304,7 @@ VITE_API_URL=/api  (defaults to /api — used for proxying in dev or production)
 
 1. **Structured JSON output** — All AI responses use Gemini's `responseJsonSchema` to enforce typed, parseable output, eliminating the need for manual JSON extraction/parsing.
 2. **SSE real-time streaming** — Switched core prompt optimization to Server-Sent Events (SSE). Chunks are streamed in real-time, providing immediate visual feedback and preventing slow-response spinning loaders.
-3. **Automatic model fallback** — The retry layer silently degrades from `gemini-2.5-flash` → `gemini-2.0-flash` before surfacing errors to users.
+3. **Automatic model fallback** — The retry layer silently degrades from `gemini-3.7-flash` → `gemini-2.5-flash` before surfacing errors to users.
 4. **Client-side persistence** — History and analytics live in `localStorage` (no database), making the app deployable without a backend database.
 5. **Separation of concerns** — Routes are thin (validation only); all business logic lives in `services/`; all AI prompt templates are centralized in `prompts/systemPrompts.js`.
 6. **Token cost transparency** — Every optimization returns a `tokenCount` and `estimatedCost` so users can see the AI cost impact of their prompts.

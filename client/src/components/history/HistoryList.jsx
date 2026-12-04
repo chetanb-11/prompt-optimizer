@@ -136,7 +136,7 @@ export default function HistoryList() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-100 lg:pointer-fine:opacity-0 lg:pointer-fine:group-hover:opacity-100 lg:pointer-fine:group-focus-within:opacity-100 transition-opacity">
                   <button
                     onClick={() => toggleFavorite(entry.id)}
                     className={`p-1.5 rounded-lg transition-colors ${

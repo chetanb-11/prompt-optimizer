@@ -9,14 +9,14 @@ router.post(
   '/',
   validateBody([
     { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
-    { field: 'variants', type: 'number', required: false },
+    { field: 'variants', integer: true, type: 'number', required: false },
     { field: 'mode', type: 'string', required: false, enum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone'] },
   ]),
   async (req, res, next) => {
     try {
       const result = await comparePrompts({
         prompt: req.body.prompt,
-        variants: Math.min(req.body.variants || 3, 5),
+        variants: Math.min(5, Math.max(2, req.body.variants ?? 3)),
         mode: req.body.mode || 'clarity',
       });
       res.json(result);

@@ -40,7 +40,7 @@ export async function executeChain({ prompt, steps }) {
     const chainContext = CHAIN_STEP_PROMPT.replace('{STEP_MODE}', stepMode);
     const systemPrompt = `${basePrompt}\n\n${chainContext}`;
 
-    const userMessage = `PROMPT (step ${i + 1} of ${steps.length}):\n"""${currentPrompt}"""`;
+    const userMessage = `PROMPT (step ${i + 1} of ${steps.length}):\n${JSON.stringify(currentPrompt)}`;
 
     // Execute step
     const result = await generateJSON(systemPrompt, userMessage, OPTIMIZE_SCHEMA);

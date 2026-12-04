@@ -27,6 +27,34 @@ function sendSSE(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+async function streamOptimization(req, res, generate) {
+  const controller = new AbortController();
+  const abortOnDisconnect = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  // The request body is already read. Watch the response socket for disconnects.
+  res.once('close', abortOnDisconnect);
+  try {
+    initSSE(res);
+    const result = await generate(req.body, (text) => sendSSE(res, 'chunk', { text }), {
+      signal: controller.signal,
+      onReset: () => sendSSE(res, 'reset', {}),
+    });
+    sendSSE(res, 'done', result);
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      sendSSE(res, 'error', {
+        message: error.isOperational ? error.message : 'An unexpected error occurred. Please try again.',
+        code: error.code || 'INTERNAL_ERROR',
+        status: error.statusCode || 500,
+      });
+    }
+  } finally {
+    res.off('close', abortOnDisconnect);
+    if (!res.destroyed && !res.writableEnded) res.end();
+  }
+}
+
 // POST /api/optimize — Optimize a prompt
 router.post(
   '/',
@@ -40,29 +68,7 @@ router.post(
   async (req, res, next) => {
     const wantsStream = req.body.stream === true || req.query.stream === 'true';
 
-    // ── Streaming path ──
-    if (wantsStream) {
-      initSSE(res);
-
-      try {
-        const result = await optimizePromptStream(
-          req.body,
-          (chunk) => sendSSE(res, 'chunk', { text: chunk })
-        );
-
-        sendSSE(res, 'done', result);
-      } catch (error) {
-        const message = error.isOperational
-          ? error.message
-          : 'An unexpected error occurred. Please try again.';
-        const code = error.code || 'INTERNAL_ERROR';
-
-        sendSSE(res, 'error', { message, code, status: error.statusCode || 500 });
-      } finally {
-        res.end();
-      }
-      return;
-    }
+    if (wantsStream) return streamOptimization(req, res, optimizePromptStream);
 
     // ── Non-streaming path (original) ──
     try {
@@ -80,35 +86,15 @@ router.post(
   validateBody([
     { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
     { field: 'mode', type: 'string', required: true, enum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone'] },
-    { field: 'toneStyle', type: 'string', required: false },
-    { field: 'iteration', type: 'number', required: true },
+    { field: 'toneStyle', type: 'string', required: false, enum: ['formal', 'technical', 'creative'] },
+    { field: 'preset', type: 'string', required: false, enum: ['chatgpt', 'claude', 'gemini', 'api_efficient', 'beginner'] },
+    { field: 'context', type: 'string', required: false, maxLength: 100000 },
+    { field: 'iteration', type: 'number', required: true, integer: true, min: 2 },
   ]),
   async (req, res, next) => {
     const wantsStream = req.body.stream === true || req.query.stream === 'true';
 
-    // ── Streaming path ──
-    if (wantsStream) {
-      initSSE(res);
-
-      try {
-        const result = await reOptimizeStream(
-          req.body,
-          (chunk) => sendSSE(res, 'chunk', { text: chunk })
-        );
-
-        sendSSE(res, 'done', result);
-      } catch (error) {
-        const message = error.isOperational
-          ? error.message
-          : 'An unexpected error occurred. Please try again.';
-        const code = error.code || 'INTERNAL_ERROR';
-
-        sendSSE(res, 'error', { message, code, status: error.statusCode || 500 });
-      } finally {
-        res.end();
-      }
-      return;
-    }
+    if (wantsStream) return streamOptimization(req, res, reOptimizeStream);
 
     // ── Non-streaming path (original) ──
     try {

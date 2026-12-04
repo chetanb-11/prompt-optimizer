@@ -6,7 +6,7 @@ import { SCORING_PROMPT, SCORE_SCHEMA } from '../prompts/systemPrompts.js';
  * Returns structured scores, feedback, and improvement suggestions.
  */
 export async function scorePrompt(prompt) {
-  const userMessage = `PROMPT TO EVALUATE:\n"""${prompt}"""`;
+  const userMessage = `PROMPT TO EVALUATE:\n${JSON.stringify(prompt)}`;
 
   const result = await generateJSON(SCORING_PROMPT, userMessage, SCORE_SCHEMA);
 

@@ -20,10 +20,11 @@ export default function OutputPanel() {
     );
   }
 
-  // Show the latest version (from iterations or base result)
+  const latest = iterations.at(-1);
   const latestOptimized = latestOptimizedText({ result, iterations });
-  const latestExplanation =
-    iterations.length > 0 ? iterations[iterations.length - 1].explanation : result.explanation;
+  const latestExplanation = latest?.explanation ?? result.explanation;
+  const tokenCount = latest?.tokenCount ?? result.tokenCount;
+  const estimatedCost = latest?.estimatedCost ?? result.estimatedCost;
 
   return (
     <div className="space-y-4 animate-fade-in">
@@ -59,7 +60,7 @@ export default function OutputPanel() {
       </div>
 
       {/* Token & Cost Info */}
-      {result.tokenCount && (
+      {tokenCount && (
         <div className="glass-card p-4">
           <div className="flex items-center gap-2 mb-2">
             <Coins className="w-4 h-4 text-emerald-400" />
@@ -68,18 +69,18 @@ export default function OutputPanel() {
             </h3>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <Stat label="Original" value={result.tokenCount.original} unit="tokens" />
-            <Stat label="Optimized" value={result.tokenCount.optimized} unit="tokens" />
+            <Stat label={latest ? 'Previous' : 'Original'} value={tokenCount.original} unit="tokens" />
+            <Stat label="Optimized" value={tokenCount.optimized} unit="tokens" />
             <Stat
               label="Change"
-              value={`${result.tokenCount.optimized > result.tokenCount.original ? '+' : ''}${
-                result.tokenCount.optimized - result.tokenCount.original
+              value={`${tokenCount.optimized > tokenCount.original ? '+' : ''}${
+                tokenCount.optimized - tokenCount.original
               }`}
               unit="tokens"
-              color={result.tokenCount.optimized <= result.tokenCount.original ? 'text-emerald-400' : 'text-amber-400'}
+              color={tokenCount.optimized <= tokenCount.original ? 'text-emerald-400' : 'text-amber-400'}
             />
-            {result.estimatedCost && (
-              <Stat label="Est. Cost" value={result.estimatedCost.totalCost} />
+            {estimatedCost && (
+              <Stat label="Est. Cost" value={estimatedCost.totalCost} />
             )}
           </div>
         </div>

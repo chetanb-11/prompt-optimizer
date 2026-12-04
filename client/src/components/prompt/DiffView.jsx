@@ -4,17 +4,20 @@ import { computeDiff, diffStats } from '../../utils/diffUtils';
 import { GitCompareArrows, Plus, Minus, Equal } from 'lucide-react';
 
 export default function DiffView() {
-  const { result, prompt } = usePromptStore();
+  const { result, iterations } = usePromptStore();
+  const latest = iterations.at(-1);
+  const prompt = result?.original;
+  const optimized = latest?.optimized ?? result?.optimized;
 
   const parts = useMemo(() => {
-    if (!result) return [];
-    return computeDiff(prompt, result.optimized);
-  }, [prompt, result]);
+    if (optimized === undefined) return [];
+    return computeDiff(prompt, optimized);
+  }, [prompt, optimized]);
 
   const stats = useMemo(() => {
-    if (!result) return null;
-    return diffStats(prompt, result.optimized);
-  }, [prompt, result]);
+    if (optimized === undefined) return null;
+    return diffStats(prompt, optimized);
+  }, [prompt, optimized]);
 
   if (!result) {
     return (
@@ -59,10 +62,10 @@ export default function DiffView() {
         <div className="glass-card p-4">
           <h4 className="text-xs font-semibold text-text-muted uppercase tracking-wide mb-3 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            Optimized
+            {latest ? "Optimized (v" + latest.iteration + ')' : 'Optimized'}
           </h4>
           <pre className="text-sm text-text font-mono whitespace-pre-wrap leading-relaxed">
-            {result.optimized}
+            {optimized}
           </pre>
         </div>
       </div>

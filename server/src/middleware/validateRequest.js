@@ -27,14 +27,45 @@ export function validateBody(rules) {
       if (value === undefined || value === null) continue;
 
       // Check type
+      let typeValid = true;
       if (rule.type === 'string' && typeof value !== 'string') {
         errors.push(`"${rule.field}" must be a string.`);
+        typeValid = false;
       }
-      if (rule.type === 'number' && typeof value !== 'number') {
+      if (rule.type === 'number' && (typeof value !== 'number' || Number.isNaN(value))) {
         errors.push(`"${rule.field}" must be a number.`);
+        typeValid = false;
       }
       if (rule.type === 'array' && !Array.isArray(value)) {
         errors.push(`"${rule.field}" must be an array.`);
+        typeValid = false;
+      }
+
+      if (!typeValid) continue;
+
+      if (rule.integer) {
+        const min = rule.min ?? Number.MIN_SAFE_INTEGER;
+        const max = rule.max ?? Number.MAX_SAFE_INTEGER;
+        if (!Number.isSafeInteger(value) || value < min || value > max) {
+          if (rule.min !== undefined && rule.max !== undefined) {
+            errors.push(`"${rule.field}" must be an integer between ${rule.min} and ${rule.max}.`);
+          } else if (rule.min !== undefined) {
+            errors.push(`"${rule.field}" must be an integer >= ${rule.min}.`);
+          } else if (rule.max !== undefined) {
+            errors.push(`"${rule.field}" must be an integer <= ${rule.max}.`);
+          } else {
+            errors.push(`"${rule.field}" must be a whole number.`);
+          }
+        }
+      }
+
+      if (Array.isArray(value)) {
+        if (value.length < rule.minItems || value.length > rule.maxItems) {
+          errors.push(rule.field + ' must contain between ' + rule.minItems + ' and ' + rule.maxItems + ' items.');
+        }
+        if (rule.itemEnum && value.some(item => !rule.itemEnum.includes(item))) {
+          errors.push(rule.field + ' contains an unsupported item.');
+        }
       }
 
       // Check enum

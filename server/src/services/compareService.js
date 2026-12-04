@@ -13,7 +13,7 @@ export async function comparePrompts({ prompt, variants = 3, mode = 'clarity' })
 
   const systemPrompt = `${modePrompt}\n\n${COMPARISON_PROMPT}\n\nGenerate exactly ${variants} variants.`;
 
-  const userMessage = `PROMPT TO CREATE ${variants} VARIANTS OF:\n"""${prompt}"""`;
+  const userMessage = `PROMPT TO CREATE ${variants} VARIANTS OF:\n${JSON.stringify(prompt)}`;
 
   const result = await generateJSON(systemPrompt, userMessage, COMPARE_SCHEMA);
 

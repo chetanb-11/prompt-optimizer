@@ -368,3 +368,7 @@ Costs shown in the token cost estimator are based on current Gemini pricing:
 ## 📄 License
 
 This project is open-source and available under the [MIT License](LICENSE).
+
+## Verification
+
+Run the offline backend tests with `npm --prefix server test`. Build the frontend with `npm --prefix client run build` before running `npm --prefix client run test:smoke`. The smoke tests start a local preview and exercise PDF upload errors and mobile history controls. Install the test browser with `npx playwright install chromium` from the client directory, or set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge browser.

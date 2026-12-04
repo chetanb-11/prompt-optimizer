@@ -43,6 +43,7 @@ const usePromptStore = create((set, get) => ({
   setStreaming: (isStreaming) => set({ isStreaming }),
   appendStreamingText: (chunk) =>
     set((s) => ({ streamingText: s.streamingText + chunk })),
+  resetStreamingText: () => set({ streamingText: '' }),
   clearStreaming: () => set({ isStreaming: false, streamingText: '' }),
 
   // Load a prompt from history or template

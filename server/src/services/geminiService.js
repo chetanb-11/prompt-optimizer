@@ -1,4 +1,5 @@
 import { generateWithRetry, countWithDeadline } from './geminiRequests.js';
+import { optimizedTextDecoder } from './optimizedTextDecoder.js';
 import { GoogleGenAI } from '@google/genai';
 import { AppError } from '../middleware/errorHandler.js';
 import dotenv from 'dotenv';
@@ -6,7 +7,13 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // ── Initialize Gemini Client ───────────────────────────────
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+let ai;
+function getClient() {
+  if (!process.env.GEMINI_API_KEY?.trim()) {
+    throw new AppError('Gemini API key is missing.', 503, 'AI_NOT_CONFIGURED');
+  }
+  return ai ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+}
 const MODEL = 'gemini-3.7-flash';
 
 /**
@@ -22,7 +29,7 @@ const MODEL = 'gemini-3.7-flash';
 export async function generateJSON(systemPrompt, userPrompt, schema, options = {}) {
   const response = await generateWithRetry(
     async (model, signal) => {
-      const res = await ai.models.generateContent({
+      const res = await getClient().models.generateContent({
         model,
         contents: userPrompt,
         config: {
@@ -42,7 +49,8 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
 
       return JSON.parse(text);
     },
-    options.model || MODEL
+    options.model || MODEL,
+    options.signal
   );
 
   return response;
@@ -54,7 +62,7 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
 export async function generateText(systemPrompt, userPrompt, options = {}) {
   const response = await generateWithRetry(
     async (model, signal) => {
-      const res = await ai.models.generateContent({
+      const res = await getClient().models.generateContent({
         model,
         contents: userPrompt,
         config: {
@@ -67,7 +75,8 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
 
       return res.text || '';
     },
-    options.model || MODEL
+    options.model || MODEL,
+    options.signal
   );
 
   return response;
@@ -75,7 +84,7 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
 
 /**
  * Generate a JSON-structured response from Gemini with streaming.
- * Streams text chunks via onChunk callback, then parses the full response as JSON.
+ * Streams decoded optimized text, then parses the full response as JSON.
  *
  * @param {string} systemPrompt - System instruction for the model
  * @param {string} userPrompt - User's input text
@@ -87,7 +96,7 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
 export async function generateJSONStream(systemPrompt, userPrompt, schema, onChunk, options = {}) {
   const response = await generateWithRetry(
     async (model, signal) => {
-      const stream = await ai.models.generateContentStream({
+      const stream = await getClient().models.generateContentStream({
         model,
         contents: userPrompt,
         config: {
@@ -101,6 +110,7 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
       });
 
       let fullText = '';
+      const decode = optimizedTextDecoder();
 
       try {
         for await (const chunk of stream) {
@@ -108,7 +118,11 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
           const text = chunk.text || '';
           if (text) {
             fullText += text;
-            onChunk(text);
+            const delta = decode(text);
+            if (delta) {
+              onChunk(delta);
+              signal?.throwIfAborted();
+            }
           }
         }
       } catch (error) {
@@ -117,21 +131,23 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
         throw new AppError('Stream interrupted. Please try again.', 502, 'STREAM_INTERRUPTED');
       }
 
+      signal?.throwIfAborted();
       if (!fullText) {
         throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
       }
 
       return JSON.parse(fullText);
     },
-    options.model || MODEL
+    options.model || MODEL,
+    options.signal
   );
 
   return response;
 }
 
 /**
- * Count tokens for a given text using the Gemini API.
+ * Count tokens for a given text using the Gemini API with a bounded deadline.
  */
-export function countTokens(text) {
-  return countWithDeadline(ai.models, MODEL, text);
+export function countTokens(text, signal) {
+  return countWithDeadline(getClient().models, MODEL, text, signal);
 }

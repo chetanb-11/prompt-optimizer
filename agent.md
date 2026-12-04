@@ -1,0 +1,97 @@
+# Agent work log
+
+Read this file before making a change or decision. Update it with each file
+changed, the reason, and the resulting findings and verification.
+
+## PromptForge Phase 1
+
+The user approved Phase 1 only. The audit identified raw JSON in the live
+preview, redundant calls on permanent errors, mixed output on retries,
+disconnects that left server work running, and stale refinement details.
+
+- `server/src/services/optimizedTextDecoder.js`: Added an incremental decoder
+  for the root JSON string field named optimized. The preview can display text
+  and escaped characters before the structured response is complete.
+- `server/src/services/geminiService.js`: Fail fast on permanent errors, reset
+  the preview before retry/fallback, and pass cancellation through streaming,
+  token counts, and backoff. The complete response still uses the JSON schema.
+- `server/src/services/optimizeService.js`: Shared prompt construction and token
+  accounting across streaming and non-streaming variants. Refinements reuse
+  preset and context and report the previous prompt and new output token counts.
+- `server/src/routes/optimize.js`: Share the SSE lifecycle and watch response
+  close because Express has already consumed the request body. Emit reset events
+  and validate refinement tone, preset, context, and iteration.
+- `server/src/middleware/validateRequest.js`: Added bounded safe-integer
+  validation for the refinement iteration number.
+- `client/src/api/client.js`: Shared both streaming requests, retained partial
+  SSE frames between reads, handled resets and premature EOF, and added an HTTP
+  status fallback when a proxy returns an error page.
+- `client/src/store/promptStore.js`: Added a text-only reset so retrying keeps
+  the streaming panel active.
+- `client/src/pages/Optimizer.jsx`: Preserve the settings from the original run
+  when refining. Append completed refinements to history so earlier versions
+  remain available. Wire reset events to the preview.
+- `client/src/components/prompt/DiffView.jsx`: Compare the original submitted
+  prompt with the latest completed version, and label that version.
+- `client/src/components/prompt/OutputPanel.jsx`: Display the latest token
+  breakdown and estimated cost. Label the preceding iteration as Previous.
+- `agent.md`: Created this log at the user's request and backfilled the
+  Phase 1 edits and their reasons.
+
+The worktree started clean. The initial diff whitespace check and backend
+entry-point syntax check passed. Further verification is in progress.
+
+- Follow-up in `geminiService.js`: Simplified the fail-fast branch after review and corrected the streaming documentation. The frontend production build passed with Vite’s bundle-size warning.
+
+- Follow-up in `optimizedTextDecoder.js`: The first executable check caught a misescaped backslash in the authored JavaScript. Fixed the literal so the backend module loads.
+
+- Verification: The decoder passed comparisons with JSON.parse across all tested
+  uniform chunk sizes, including nested lookalike keys and split escapes.
+- Verification: The real Express route handlers with a mocked Gemini SDK passed
+  retry/reset, decoded text, preset and context preservation, refinement token
+  counts, fractional-iteration rejection, single-call 403 handling, and
+  disconnect cancellation without post-stream token calls.
+- Verification: The client SSE consumer passed byte-by-byte frame splits,
+  multibyte UTF-8 decoding, reset, and completion. The HTTP error parser passed
+  an HTML 502 response.
+- The sandbox refused a localhost HTTP connection with EACCES. Route coverage
+  used direct handlers and a simulated response close. Live Gemini and manual
+  browser verification remain outstanding.
+
+## Phase 1 Review Fixes
+
+- `client/src/pages/Optimizer.jsx`: Updated `handleScore` to score the latest
+  refined iteration (`store.iterations.at(-1)?.optimized`) instead of staying
+  stuck on `v1`, cleared stale `scores` when a re-optimization completes, and
+  disabled the Score button while streaming/loading.
+- `server/src/middleware/validateRequest.js` & `server/src/routes/optimize.js`:
+  Avoided duplicate type/integer error messages, rejected `NaN`, formatted open-ended
+  integer bounds cleanly (`>= 2`) without `Number.MAX_SAFE_INTEGER` noise.
+- `server/src/services/geminiService.js`: Forwarded `options` (including
+  `abortSignal`) in `generateJSON` and `generateText`, preserved fallback errors
+  in `callWithRetry`, and checked `options.signal?.throwIfAborted()` immediately
+  after `onChunk(delta)` during streaming.
+- `client/src/api/client.js`: Hardened `consumeSSEStream` for `\r?\n` line endings,
+  multi-line `data:` frames, malformed JSON payloads, and distinct 429 vs 503
+  error messaging.
+- Verification (Phase 1 Review Fixes): `node --check` passed on all modified
+  backend files, `npm --prefix client run build` passed (`vite build` in 16.65s),
+  `verify_phase1.mjs` (`node --test`) passed 4/4 (decoder chunk/surrogate-pair
+  cases and `validateBody` bounds/type checks), and `verify_routes.mjs` passed
+  1/1 (mocked `@google/genai` retry/reset, 403 fail-fast, validation, and
+  disconnect abort, which also caught and verified the post-`onChunk` abort
+  check in `geminiService.js`). Live Gemini API and manual browser verification
+  remain outstanding.
+
+## Planning phases 2–4
+Created the private My Plans space and the PromptForge phases 2–4 brief to track scope and open choices. Read-only research confirmed that PDF extraction uses pdfjs-dist in the browser and that server/src has no consumers of multer or pdf-parse. Their removal depends on whether server uploads are planned. Compare and chain validation, file error handling, touch controls, configuration cleanup, and a repeatable server test command remain relevant. Phase 1 already addressed iteration validation and streaming HTTP error parsing.
+Planning decision: Keep browser PDF extraction and remove the unused backend multer and pdf-parse dependencies during Phase 3. Updated the brief. The compare route currently accepts fractional counts, so Phase 2 still needs a rule for those requests.
+Planning decision: Reject fractional comparison counts with HTTP 400 and a clear whole-number message before contacting Gemini. Updated the Phase 2 brief and its Phase 4 acceptance test. The audit supplies the remaining phase order.
+The initial Python editing command failed to launch. Reapplied the preceding Phase 2–3 edit batch using Node.
+Updated server/package.json and its lockfile with npm offline to remove unused upload dependencies. Added the Node test command for Phase 4.
+Added server/tests/optimizer.test.js for offline Express route validation, exact Gemini call counts, trimming and quoting, retry delays and fallback, cancellation, streaming escapes, and token costs.
+Added Playwright to the client development manifest and lockfile, a test:smoke script, preview-server config, and two browser workflows covering PDF error/context preservation and touch history controls. The tests use an isolated browser context and stub only the health request.
+Removed the obsolete generateText entry from codebase_analysis.md, documented repeatable tests in README.md, and excluded Playwright output directories in .gitignore. Six offline server tests, the production build, and both Edge browser smoke tests passed. A separate real local HTTP check confirmed startup and health with an empty Gemini key and a 503 AI_NOT_CONFIGURED response. The build reports a bundle size warning.
+Closed the accepted planning brief after verification. Final backend syntax and diff whitespace checks passed, and both removed packages are absent from the backend manifest and lockfile.
+Re-verified after Phases 2–4: `npm --prefix server test` passed 6/6 offline tests, `npm --prefix client run build` succeeded, and `PLAYWRIGHT_CHANNEL=msedge npm --prefix client run test:smoke` passed 2/2 browser smoke tests.
+Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream timeout, inline recovery, `geminiRequests.js` retry/deadline helpers, `optimizedTextDecoder`, `reset` SSE handling, and `/iterate` preset/context/integer validation.

@@ -14,7 +14,6 @@ function loadAnalytics() {
           presetUsage: {},
           scoreHistory: [],
           dailyUsage: {},
-          avgScoreImprovement: 0,
         };
   } catch {
     return {
@@ -24,7 +23,6 @@ function loadAnalytics() {
       presetUsage: {},
       scoreHistory: [],
       dailyUsage: {},
-      avgScoreImprovement: 0,
     };
   }
 }
@@ -112,7 +110,6 @@ const useAnalyticsStore = create((set, get) => ({
       presetUsage: {},
       scoreHistory: [],
       dailyUsage: {},
-      avgScoreImprovement: 0,
     };
     save(fresh);
     set(fresh);

@@ -26,3 +26,5 @@ npm-debug.log*
 # Misc
 .cache/
 coverage/
+client/test-results/
+client/playwright-report/
