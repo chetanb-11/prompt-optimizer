@@ -51,9 +51,11 @@ function getThinkingConfig(model) {
 
 function generationConfig(model, options) {
   const thinkingConfig = getThinkingConfig(model);
+  const geminiMajor = Number(model.match(/(?:^|\/)gemini-(\d+)\b/i)?.[1] ?? 0);
   return {
     ...(thinkingConfig ? { thinkingConfig } : {}),
-    temperature: options.temperature ?? 0.4,
+    // Gemini 3 and later use the model's own sampling defaults.
+    ...(geminiMajor < 3 ? { temperature: options.temperature ?? 0.4 } : {}),
     // Thinking and the visible response share the output limit.
     maxOutputTokens: options.maxTokens ?? 8192,
   };

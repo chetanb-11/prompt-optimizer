@@ -8,7 +8,7 @@ import { estimateCost } from '../utils/tokenEstimator.js';
 import { OPTIMIZE_SCHEMA, SCORE_SCHEMA, COMPARE_SCHEMA, CONVERT_SCHEMA } from '../prompts/systemPrompts.js';
 
 process.env.GEMINI_API_KEY = 'offline-test';
-const { generateJSON, generateJSONStream } = await import('./geminiService.js');
+const { generateJSON, generateJSONStream, generateText } = await import('./geminiService.js');
 const { optimizePrompt, reOptimizeStream } = await import('./optimizeService.js');
 
 function checkTypes(schema) {
@@ -293,23 +293,49 @@ function geminiResponse(stream, text, finishReason = 'STOP') {
   return new Response(events.join(''), { headers: { 'Content-Type': 'text/event-stream' } });
 }
 
+function assertNoSamplingParams(config) {
+  for (const key of ['temperature', 'topP', 'topK']) {
+    assert.ok(!Object.hasOwn(config, key), 'Unexpected sampling parameter: ' + key);
+  }
+}
+
+test('plain text omits sampling overrides for Gemini 3 and later and preserves legacy temperature', async t => {
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    sent.push((await new Request(url, init).json()).generationConfig);
+    return geminiResponse(false, 'ok');
+  });
+  await generateText('test', 'draft');
+  assertNoSamplingParams(sent.at(-1));
+  for (const model of ['gemini-3-pro', 'models/gemini-4.1-flash', 'gemini-10-flash']) {
+    await generateText('test', 'draft', { model, temperature: 0.2, topP: 0.9, topK: 20 });
+    assertNoSamplingParams(sent.at(-1));
+  }
+  await generateText('test', 'draft', { model: 'gemini-2.5-flash' });
+  assert.equal(sent.at(-1).temperature, 0.4);
+  await generateText('test', 'draft', { model: 'gemini-2.5-flash', temperature: 0 });
+  assert.equal(sent.at(-1).temperature, 0);
+});
+
 for (const stream of [false, true]) {
   const kind = stream ? 'streaming JSON' : 'JSON';
-  const generate = () => stream
-    ? generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, () => {})
-    : generateJSON('test', 'draft', OPTIMIZE_SCHEMA);
+  const generate = options => stream
+    ? generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, () => {}, options)
+    : generateJSON('test', 'draft', OPTIMIZE_SCHEMA, options);
 
-  test(kind + ' sends the lowest supported thinking level on each attempt', async t => {
+  test(kind + ' keeps thinking levels and omits sampling parameters on primary and fallback', async t => {
     const sent = [];
     t.mock.method(globalThis, 'fetch', async (url, init) => {
       const { generationConfig } = await new Request(url, init).json();
-      sent.push([generationConfig.thinkingConfig, generationConfig.maxOutputTokens]);
+      sent.push(generationConfig);
       if (sent.length === 1) return Response.json({ error: { code: 404 } }, { status: 404 });
       return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
     });
 
-    assert.equal((await generate()).optimized, 'better');
-    assert.deepEqual(sent, [
+    const result = await generate({ temperature: 0.2, topP: 0.9, topK: 20 });
+    assert.equal(result.optimized, 'better');
+    sent.forEach(assertNoSamplingParams);
+    assert.deepEqual(sent.map(config => [config.thinkingConfig, config.maxOutputTokens]), [
       [{ thinkingLevel: 'MINIMAL' }, 8192],
       [{ thinkingLevel: 'LOW' }, 8192],
     ]);

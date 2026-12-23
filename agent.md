@@ -187,3 +187,11 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   counts. `server/src/services/geminiService.test.js` reproduced a hung
   primary, then verified a 20s fallback completed at 54s with 3s of setup.
   A second test verified that a 503 at 33.9s skips backoff.
+- `server/src/services/geminiService.js` uses default sampling for versioned
+  Gemini 3 and later models. `server/src/services/geminiService.test.js`
+  checks the serialized SDK requests for text, JSON and streamed JSON,
+  including fallback, explicit overrides and older model temperatures.
+- Release checks passed after `npm ci` in each package. All 47 server tests,
+  6 client unit tests and 6 Playwright tests passed with mocked provider
+  responses and Chromium 158. Both audits reported zero vulnerabilities.
+  The Vite build passed with the existing warning about chunks over 500 kB.
