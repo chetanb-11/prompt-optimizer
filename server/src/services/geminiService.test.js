@@ -37,7 +37,7 @@ test('partial output prevents retry after a transport failure', async (t) => {
       pull(controller) {
         if (sent) throw Object.assign(new Error('interrupted'), { status: 503 });
         sent = true;
-        const chunk = { candidates: [{ content: { parts: [{ text: 'partial' }] } }] };
+        const chunk = { candidates: [{ content: { parts: [{ text: '{"optimized":"partial' }] } }] };
         controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(chunk) + '\n\n'));
       },
     });

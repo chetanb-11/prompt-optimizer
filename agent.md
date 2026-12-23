@@ -129,3 +129,10 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
 - `client/src/store/historyStore.js`: Added `durationMs` field to history entries in `addEntry` (defaults to `null` if omitted).
 - `client/src/components/history/HistoryList.jsx`: Displayed `(entry.durationMs / 1000).toFixed(2)s` badge in each history item's header when `durationMs` is present.
 - Verification: `npm --prefix client run build` succeeded (`vite build` in `19.74s`).
+
+## Gemini upgrade fixes
+
+- `server/src/services/geminiService.test.js` now supplies an unfinished root
+  `optimized` string. Reproduced the failure first and confirmed the decoder
+  emitted nothing for plain text. The focused test passed with the original
+  checks for one request, the exact preview and `STREAM_INTERRUPTED`.
