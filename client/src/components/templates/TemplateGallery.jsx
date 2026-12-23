@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import usePromptStore from '../../store/promptStore';
-import { Code2, FileText, MonitorCog, Search, Briefcase, GraduationCap, PenTool, Database } from 'lucide-react';
+import { Code2, FileText, MonitorCog, Search, Briefcase, GraduationCap, PenTool, Database, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const CATEGORIES = [
@@ -203,40 +203,70 @@ export default function TemplateGallery() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Search & Category Tabs */}
       <div className="space-y-3">
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search templates..."
-          className="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-sm text-text placeholder-text-dim outline-none focus:border-primary/50 transition-colors"
-          id="template-search"
-        />
-
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
+        <div className="relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search templates..."
+            aria-label="Search templates"
+            className="w-full min-h-[44px] bg-surface border border-border rounded-xl px-4 pr-11 py-2.5 text-sm text-text placeholder-text-dim focus:border-primary/50 transition-colors"
+            id="template-search"
+          />
+          {searchQuery && (
             <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-                activeCategory === cat.id
-                  ? 'bg-primary/10 text-primary-light border border-primary/20'
-                  : 'bg-surface text-text-secondary border border-transparent hover:bg-surface-hover'
-              }`}
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear template search"
+              className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-text-muted hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
             >
-              {cat.label}
+              <X className="w-4 h-4" />
             </button>
-          ))}
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter templates by category">
+          {CATEGORIES.map((cat) => {
+            const isActive = activeCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`min-h-[40px] sm:min-h-[36px] px-4 py-2 rounded-xl text-sm font-medium transition-all cursor-pointer whitespace-nowrap ${
+                  isActive
+                    ? 'bg-primary/10 text-primary-light border border-primary/20'
+                    : 'bg-surface text-text-secondary border border-border hover:bg-surface-hover'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Template Grid */}
       {filtered.length === 0 ? (
-        <div className="glass-card p-12 text-center">
-          <p className="text-text-secondary text-sm">No matching templates found</p>
-          <p className="text-text-muted text-xs mt-1">Try a different search term or category</p>
+        <div className="glass-card p-8 sm:p-12 text-center space-y-3">
+          <div>
+            <p className="text-text-secondary text-sm font-medium">No matching templates found</p>
+            <p className="text-text-muted text-xs mt-1">Try a different search term or category</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setActiveCategory('all');
+            }}
+            className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold bg-surface-hover text-text border border-border hover:border-border-light transition-colors cursor-pointer"
+          >
+            Clear Filters
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -245,37 +275,41 @@ export default function TemplateGallery() {
             const isExpanded = !!expandedIds[t.id];
             const isLong = t.prompt.length > 200;
             return (
-              <div key={t.id} className="glass-card p-5 group hover:glow-blue transition-all">
-                <div className="flex items-start gap-3 mb-3">
+              <div key={t.id} className="glass-card p-4 sm:p-5 flex flex-col min-w-0 group hover:glow-blue transition-all">
+                <div className="flex items-start gap-3 mb-3 min-w-0">
                   <div className={`p-2 rounded-xl bg-gradient-to-br ${t.color} flex-shrink-0`}>
                     <Icon className="w-5 h-5 text-white" />
                   </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-text">{t.title}</h3>
-                    <p className="text-xs text-text-muted mt-0.5">{t.description}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-text break-words">{t.title}</h3>
+                    <p className="text-xs text-text-muted mt-0.5 break-words">{t.description}</p>
                   </div>
                 </div>
 
-                <pre className={`text-xs text-text-dim font-mono bg-surface rounded-lg p-3 mb-2 whitespace-pre-wrap border border-border leading-relaxed ${isExpanded ? 'max-h-72' : 'max-h-28'} overflow-y-auto`}>
+                <pre className={`text-xs text-text-secondary font-mono bg-surface rounded-lg p-3 mb-2 whitespace-pre-wrap break-words overflow-x-auto border border-border leading-relaxed ${isExpanded ? 'max-h-72' : 'max-h-28'} overflow-y-auto`}>
                   {isExpanded || !isLong ? t.prompt : `${t.prompt.substring(0, 200)}...`}
                 </pre>
 
-                {isLong && (
+                <div className="mt-auto space-y-2">
+                  {isLong && (
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() => setExpandedIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
+                      className="min-h-[36px] sm:min-h-[28px] px-2 -mx-2 rounded-lg text-xs text-primary-light hover:underline inline-flex items-center cursor-pointer"
+                    >
+                      {isExpanded ? 'Show less' : 'Show full template'}
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setExpandedIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
-                    className="text-[11px] text-primary-light hover:underline mb-3 cursor-pointer"
+                    onClick={() => handleUse(t)}
+                    className="w-full min-h-[44px] sm:min-h-[38px] py-2 rounded-xl text-xs font-semibold bg-surface-hover text-text-secondary hover:bg-primary/10 hover:text-primary-light border border-border hover:border-primary/20 transition-all cursor-pointer"
                   >
-                    {isExpanded ? 'Show less' : 'Show full template'}
+                    Use This Template
                   </button>
-                )}
-
-                <button
-                  onClick={() => handleUse(t)}
-                  className="w-full py-2 rounded-xl text-xs font-medium bg-surface-hover text-text-secondary hover:bg-primary/10 hover:text-primary-light border border-border hover:border-primary/20 transition-all cursor-pointer"
-                >
-                  Use This Template
-                </button>
+                </div>
               </div>
             );
           })}

@@ -27,20 +27,24 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`fixed top-0 left-0 h-screen z-50 flex flex-col border-r border-border bg-bg-secondary transition-all duration-300 ${
-        mobileOpen ? 'translate-x-0 shadow-2xl w-[260px]' : '-translate-x-full'
-      } lg:translate-x-0 ${collapsed ? 'lg:w-[68px]' : 'lg:w-[240px]'}`}
+      id="app-sidebar"
+      aria-label="Main navigation"
+      className={`fixed top-0 left-0 h-dvh z-50 flex flex-col border-r border-border bg-bg-secondary transition-all duration-300 ${
+        mobileOpen
+          ? 'translate-x-0 shadow-2xl w-[260px] visible pointer-events-auto'
+          : '-translate-x-full invisible pointer-events-none'
+      } lg:translate-x-0 lg:visible lg:pointer-events-auto ${collapsed ? 'lg:w-[68px]' : 'lg:w-[240px]'}`}
     >
       {/* Logo Header */}
-      <div className="flex items-center justify-between px-4 h-16 border-b border-border flex-shrink-0">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-2 px-3.5 sm:px-4 h-16 border-b border-border flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0 shadow-xs">
             <Zap className="w-5 h-5 text-white" />
           </div>
           {(!collapsed || mobileOpen) && (
-            <div className="animate-fade-in">
-              <h1 className="text-base font-bold text-text tracking-tight">PromptForge</h1>
-              <p className="text-[10px] text-text-muted font-medium tracking-wider uppercase">AI Optimizer</p>
+            <div className="animate-fade-in min-w-0">
+              <p className="text-base font-bold text-text tracking-tight truncate">PromptForge</p>
+              <p className="text-[10px] text-text-muted font-medium tracking-wider uppercase truncate">AI Optimizer</p>
             </div>
           )}
         </div>
@@ -48,8 +52,9 @@ export default function Sidebar({
         {/* Mobile close button */}
         {setMobileOpen && (
           <button
+            type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-text-muted hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
+            className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-text-muted hover:text-text hover:bg-surface-hover transition-colors cursor-pointer flex-shrink-0"
             aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
@@ -67,7 +72,8 @@ export default function Sidebar({
               key={to}
               to={to}
               onClick={handleNavClick}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm font-medium transition-all duration-200 group ${
                 isActive
                   ? 'bg-primary/10 text-primary-light font-semibold'
                   : 'text-text-secondary hover:text-text hover:bg-surface-hover'
@@ -81,7 +87,7 @@ export default function Sidebar({
               />
               {showLabel && <span className="animate-fade-in truncate">{label}</span>}
               {isActive && showLabel && (
-                <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-scale-in" />
+                <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-scale-in flex-shrink-0" />
               )}
             </NavLink>
           );
@@ -92,8 +98,11 @@ export default function Sidebar({
       {setCollapsed && (
         <div className="border-t border-border flex-shrink-0 p-2 hidden lg:block">
           <button
+            type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-text-muted hover:text-text hover:bg-surface-hover transition-colors text-xs cursor-pointer"
+            aria-expanded={!collapsed}
+            aria-controls="app-sidebar"
+            className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-text-muted hover:text-text hover:bg-surface-hover transition-colors text-xs cursor-pointer"
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {collapsed ? (

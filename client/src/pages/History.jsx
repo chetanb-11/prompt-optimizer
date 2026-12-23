@@ -57,39 +57,39 @@ export default function History() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-6 max-w-4xl mx-auto min-w-0">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-text tracking-tight flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-violet-500 flex items-center justify-center">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-text tracking-tight flex items-center gap-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-purple-500 to-violet-500 flex items-center justify-center flex-shrink-0">
               <HistoryIcon className="w-5 h-5 text-white" />
             </div>
-            Prompt History
+            <span>Prompt History</span>
           </h1>
-          <p className="text-sm text-text-muted mt-1 ml-[52px]">
+          <p className="text-xs sm:text-sm text-text-muted mt-1 ml-0 sm:ml-[52px]">
             {history.length} saved prompt{history.length !== 1 ? 's' : ''}
           </p>
         </div>
 
         {history.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleExportJSON}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-surface border border-border text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-medium bg-surface border border-border text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap"
               title="Export history as JSON"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 flex-shrink-0" />
               JSON
             </button>
             <button
               type="button"
               onClick={handleExportMarkdown}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-surface border border-border text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-medium bg-surface border border-border text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap"
               title="Export history as Markdown"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 flex-shrink-0" />
               MD
             </button>
             <ConfirmActionButton
@@ -99,7 +99,7 @@ export default function History() {
               }}
               confirmLabel="Clear All"
               trigger={<Trash2 className="w-5 h-5" />}
-              className="p-2 rounded-xl text-text-muted hover:text-error hover:bg-error/10 transition-colors"
+              className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center p-2 rounded-xl text-text-muted hover:text-error-light hover:bg-error/10 transition-colors"
               title="Clear all history"
             />
           </div>
