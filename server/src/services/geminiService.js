@@ -154,6 +154,7 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
  * @param {object} schema - JSON schema for structured output
  * @param {Function} onChunk - Callback receiving each text chunk as it arrives
  * @param {object} [options] - Optional config overrides
+ * @param {Function} [options.onReset] - Clear previously sent text before retry or fallback
  * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
  * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
@@ -163,7 +164,7 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
   let firstTokenAt;
   try {
     const response = await generateWithRetry(
-      async (model, signal) => {
+      async (model, signal, onStreamChunk) => {
         const stream = await getClient().models.generateContentStream({
           model,
           contents: userPrompt,
@@ -180,33 +181,23 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
         let finishReason;
         const decode = optimizedTextDecoder();
 
-        try {
-          for await (const chunk of stream) {
-            signal?.throwIfAborted();
-            finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
-            const text = chunk.text || '';
-            if (text) {
-              if (!firstTokenAt) firstTokenAt = performance.now();
-              fullText += text;
-              const delta = decode(text);
-              if (delta) {
-                onChunk(delta);
-                signal?.throwIfAborted();
-              }
-            }
-          }
-        } catch (error) {
-          signal?.throwIfAborted();
-          if (!fullText) throw error;
-          throw new AppError('Stream interrupted. Please try again.', 502, 'STREAM_INTERRUPTED');
+        for await (const chunk of stream) {
+          signal.throwIfAborted();
+          finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
+          const text = chunk.text || '';
+          if (text && !firstTokenAt) firstTokenAt = performance.now();
+          fullText += text;
+          onStreamChunk(decode(text));
+          signal.throwIfAborted();
         }
 
-        signal?.throwIfAborted();
+        signal.throwIfAborted();
         const data = parseJSONResponse(fullText, finishReason);
         return options.includeModel ? { data, model } : data;
       },
       options.model || MODEL,
-      combineSignals(requestSignal(), options.signal)
+      combineSignals(requestSignal(), options.signal),
+      { onChunk, onReset: options.onReset }
     );
 
     return response;
