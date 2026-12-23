@@ -1,13 +1,15 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Layout from './components/layout/Layout';
+import PageLoader from './components/common/PageLoader';
 import Optimizer from './pages/Optimizer';
-import History from './pages/History';
-import Templates from './pages/Templates';
-import ChainBuilderPage from './pages/ChainBuilderPage';
-import ABTesting from './pages/ABTesting';
-import Analytics from './pages/Analytics';
-import NotFound from './pages/NotFound';
+
+const History = lazy(() => import('./pages/History'));
+const Templates = lazy(() => import('./pages/Templates'));
+const ChainBuilderPage = lazy(() => import('./pages/ChainBuilderPage'));
+const ABTesting = lazy(() => import('./pages/ABTesting'));
+const Analytics = lazy(() => import('./pages/Analytics'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 export default function App() {
   useEffect(() => {
@@ -17,15 +19,17 @@ export default function App() {
 
   return (
     <Layout>
-      <Routes>
-        <Route path="/" element={<Optimizer />} />
-        <Route path="/history" element={<History />} />
-        <Route path="/templates" element={<Templates />} />
-        <Route path="/chain" element={<ChainBuilderPage />} />
-        <Route path="/testing" element={<ABTesting />} />
-        <Route path="/analytics" element={<Analytics />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/" element={<Optimizer />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/templates" element={<Templates />} />
+          <Route path="/chain" element={<ChainBuilderPage />} />
+          <Route path="/testing" element={<ABTesting />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </Layout>
   );
 }
