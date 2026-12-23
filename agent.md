@@ -158,3 +158,10 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   `server/tests/optimizer.test.js` and `client/src/utils/costEstimator.test.js`
   exercise the millisecond before the change and the boundary in one process.
   37 server and 6 client unit tests passed.
+- Ran `npm audit fix` without force in both projects. The updates to
+  `server/package-lock.json` and `client/package-lock.json` reduced the
+  audit counts from 1 to 0 and 15 to 2, respectively. The remaining low
+  (`diff`) and high (`pdfjs-dist`) advisories require major upgrades.
+  After clean installs, 37 server tests, 6 client unit tests and 4 Playwright
+  tests passed. Chromium 158 was supplied separately after the bundled
+  browser download returned 403. Vite 6.4.6 built with a chunk-size warning.
