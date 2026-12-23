@@ -6,10 +6,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
+const MAX_CONTEXT_CHARS = 12000;
+
 /**
  * Extract text content from a PDF file.
  * @param {File} file - The PDF file object
- * @returns {Promise<string>} - Extracted text content
+ * @returns {Promise<{ text: string, originalLength: number }>} - Truncated text and original extracted length
  */
 export async function extractTextFromPDF(file) {
   const arrayBuffer = await file.arrayBuffer();
@@ -31,5 +33,9 @@ export async function extractTextFromPDF(file) {
     }
   }
 
-  return pageTexts.join('\n\n').slice(0, 12000);
+  const fullText = pageTexts.join('\n\n');
+  return {
+    text: fullText.slice(0, MAX_CONTEXT_CHARS),
+    originalLength: fullText.length,
+  };
 }

@@ -13,9 +13,11 @@ export default function PromptInput({ onSubmit }) {
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [promptWarning, setPromptWarning] = useState(null);
+  const [contextWarning, setContextWarning] = useState(null);
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const lastTruncatedPromptRef = useRef(null);
+  const lastTruncatedContextRef = useRef(null);
 
   const tokens = estimateTokens(prompt);
   const words = countWords(prompt);
@@ -27,6 +29,13 @@ export default function PromptInput({ onSubmit }) {
       lastTruncatedPromptRef.current = null;
     }
   }, [prompt, promptWarning]);
+
+  useEffect(() => {
+    if (contextWarning && context !== lastTruncatedContextRef.current) {
+      setContextWarning(null);
+      lastTruncatedContextRef.current = null;
+    }
+  }, [context, contextWarning]);
 
   const handlePromptChange = (e) => {
     const rawValue = e.target.value;
@@ -51,6 +60,18 @@ export default function PromptInput({ onSubmit }) {
     setPrompt('');
   };
 
+  const handleContextChange = (e) => {
+    lastTruncatedContextRef.current = null;
+    setContextWarning(null);
+    setContext(e.target.value);
+  };
+
+  const handleClearContext = () => {
+    lastTruncatedContextRef.current = null;
+    setContextWarning(null);
+    setContext('');
+  };
+
   const processFile = async (file) => {
     if (!file) return;
 
@@ -58,19 +79,35 @@ export default function PromptInput({ onSubmit }) {
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file of 5 MB or less.');
       let text = '';
+      let originalLength = 0;
 
-      if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
         // Parse PDF to extract readable text
-        text = await extractTextFromPDF(file);
+        const extracted = await extractTextFromPDF(file);
+        text = extracted.text;
+        originalLength = extracted.originalLength;
         if (!text.trim()) {
           throw new Error('No readable text found in this PDF. It may be a scanned/image-based PDF.');
         }
       } else {
         // Plain text files (.txt, .md, .csv, .json, etc.)
         text = await file.text();
+        originalLength = text.length;
       }
 
-      setContext(text.slice(0, MAX_CHARS));
+      const trimmed = text.slice(0, MAX_CHARS);
+      if (originalLength > MAX_CHARS) {
+        lastTruncatedContextRef.current = trimmed;
+        setContextWarning({
+          usedLength: MAX_CHARS,
+          originalLength,
+        });
+      } else {
+        lastTruncatedContextRef.current = null;
+        setContextWarning(null);
+      }
+
+      setContext(trimmed);
       setShowContext(true);
     } catch (err) {
       console.error('File parsing error:', err);
@@ -230,7 +267,7 @@ export default function PromptInput({ onSubmit }) {
               {context && !isLoading && (
                 <button
                   type="button"
-                  onClick={() => setContext('')}
+                  onClick={handleClearContext}
                   className="min-h-[40px] sm:min-h-[30px] text-xs px-3 py-1 rounded-lg text-error-light hover:bg-error/10 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Clear
@@ -241,12 +278,26 @@ export default function PromptInput({ onSubmit }) {
           <textarea
             id="context-input"
             value={context}
-            onChange={(e) => setContext(e.target.value)}
+            onChange={handleContextChange}
             disabled={isLoading}
+            aria-describedby={contextWarning ? 'context-truncation-warning' : undefined}
             placeholder="Paste additional context or drop a .txt, .md, .csv, .json, or .pdf file here..."
             rows={3}
             className="w-full bg-surface rounded-lg border border-border p-3 text-sm text-text placeholder-text-dim focus:border-primary/50 resize-none font-mono disabled:opacity-60"
           />
+          {contextWarning && (
+            <div
+              id="context-truncation-warning"
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-light mt-2 min-w-0 animate-fade-in"
+            >
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="min-w-0 break-words leading-relaxed">
+                Used the first {contextWarning.usedLength.toLocaleString('en-US')} of{' '}
+                {contextWarning.originalLength.toLocaleString('en-US')} characters.
+              </p>
+            </div>
+          )}
           {context && (
             <p className={`text-xs mt-1.5 ${context.length > MAX_CHARS ? 'text-warning-light' : 'text-text-muted'}`}>
               {countWords(context)} words of context will be included in the optimization
