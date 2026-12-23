@@ -195,3 +195,23 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   6 client unit tests and 6 Playwright tests passed with mocked provider
   responses and Chromium 158. Both audits reported zero vulnerabilities.
   The Vite build passed with the existing warning about chunks over 500 kB.
+
+## Answer quality release
+
+- Merged the preset refresh and input warnings into a branch from main.
+  `server/src/utils/modelErrors.js` recognizes specific transport failures
+  and supplies safe identifiers to `server/src/middleware/requestDiagnostics.js`.
+  `server/src/services/geminiRequests.js` applies the existing retry, reset,
+  fallback and deadline rules to those failures. The Gemini request and
+  service tests cover drops before and after text, truncated SDK frames,
+  cancellation, invalid input, local failures and log privacy. All 44
+  focused tests passed.
+- `server/src/prompts/systemPrompts.js` requires each rewrite, variant,
+  step result and final prompt to include all requirements and details.
+  Concise mode shortens wording only. All six tests in
+  `server/src/prompts/systemPrompts.test.js` passed.
+- `client/src/utils/formatters.js` supplies the new reasoning label to
+  OptimizationModes, ChainBuilder, ABTestPanel, history and analyticsStore.
+  `client/tests/workflows.spec.js` verifies the label and unchanged mode ID.
+  All 59 server, 6 client unit and 10 Chromium tests passed. Both npm
+  audits found zero vulnerabilities. Vite built with a chunk size warning.

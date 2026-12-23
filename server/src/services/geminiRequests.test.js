@@ -62,3 +62,56 @@ test('falls back once after three overloaded primary attempts', async (t) => {
   assert.equal(await pending, 'fallback result');
   assert.deepEqual(calls, ['primary', 'primary', 'primary', 'gemini-3.8-flash']);
 });
+
+test('statusless fetch failures retry and fall back once with safe diagnostics', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const entries = [];
+  t.mock.method(console, 'warn', line => entries.push(JSON.parse(line)));
+  const calls = [];
+  const pending = generateWithRetry(async model => {
+    calls.push(model);
+    if (calls.length === 1) throw new TypeError('fetch failed');
+    if (calls.length === 2) throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET', message: 'private' } });
+    if (calls.length === 3) throw new Error('Incomplete JSON segment');
+    return 'ok';
+  }, 'primary');
+  for (let i = 0; i < 2; i++) {
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(1500);
+  }
+  assert.equal(await pending, 'ok');
+  assert.deepEqual(calls, ['primary', 'primary', 'primary', 'gemini-3.8-flash']);
+  assert.deepEqual(entries.map(e => e.errorCode), ['FETCH_FAILED', 'UND_ERR_SOCKET', 'INCOMPLETE_JSON_SEGMENT']);
+  assert.equal(entries[1].errorName, 'TypeError');
+  assert.ok(!JSON.stringify(entries).includes('private'));
+});
+
+test('cancellations, invalid requests and programming errors never retry or leak details', async t => {
+  const entries = [];
+  t.mock.method(console, 'warn', line => entries.push(JSON.parse(line)));
+  for (const error of [
+    new DOMException('terminated', 'AbortError'),
+    Object.assign(new Error('fetch failed'), { status: 400 }),
+    new TypeError('fetch failed', { cause: { code: 'ERR_INVALID_URL' } }),
+    new TypeError('Cannot read properties of undefined'),
+    new SyntaxError('Unexpected token'),
+    { name: 'private name', code: 'private code', message: 'private data' },
+  ]) {
+    let calls = 0;
+    await assert.rejects(generateWithRetry(async () => { calls++; throw error; }, 'primary'));
+    assert.equal(calls, 1);
+  }
+  assert.ok(!JSON.stringify(entries).includes('private'));
+});
+
+test('a client callback error cannot trigger another provider call', async () => {
+  let calls = 0;
+  await assert.rejects(generateWithRetry((model, signal, emit) => {
+    calls++;
+    emit('partial');
+  }, 'primary', undefined, {
+    onChunk() { throw new TypeError('fetch failed'); },
+    onReset() { assert.fail('unexpected reset'); },
+  }), { code: 'STREAM_INTERRUPTED' });
+  assert.equal(calls, 1);
+});

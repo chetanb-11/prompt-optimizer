@@ -32,7 +32,7 @@ export function truncate(text, maxLength = 100) {
 export const MODE_LABELS = {
   clarity: 'Improve Clarity',
   concise: 'Make Concise',
-  reasoning: 'Add Reasoning',
+  reasoning: 'Clear goals, final check',
   system_prompt: 'System Prompt',
   tone: 'Transform Tone',
 };

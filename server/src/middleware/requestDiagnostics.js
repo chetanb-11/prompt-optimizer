@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
+import { modelErrorInfo } from '../utils/modelErrors.js';
 import { AppError } from './errorHandler.js';
 
 const requests = new AsyncLocalStorage();
@@ -70,10 +71,10 @@ export function recordRequestError(code) {
 }
 
 export function logModelEvent(event, model, error) {
-  const status = Number(error?.status || error?.httpStatusCode);
+  const { providerStatus, errorName, errorCode } = modelErrorInfo(error);
   console.warn(JSON.stringify({
     event, requestId: requests.getStore()?.requestId ?? null, model,
-    providerStatus: Number.isInteger(status) && status > 0 ? status : null,
+    providerStatus, errorName, errorCode,
   }));
 }
 

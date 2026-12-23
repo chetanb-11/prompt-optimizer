@@ -1,3 +1,4 @@
+import { MODE_LABELS } from '../../utils/formatters';
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { executeChain } from '../../api/client';
@@ -8,7 +9,7 @@ import toast from 'react-hot-toast';
 const AVAILABLE_STEPS = [
   { id: 'clarity', label: 'Improve Clarity', color: 'text-blue-400' },
   { id: 'concise', label: 'Make Concise', color: 'text-emerald-400' },
-  { id: 'reasoning', label: 'Add Reasoning', color: 'text-purple-400' },
+  { id: 'reasoning', label: MODE_LABELS.reasoning, color: 'text-purple-400' },
   { id: 'system_prompt', label: 'System Prompt', color: 'text-amber-400' },
   { id: 'tone_formal', label: 'Tone: Formal', color: 'text-pink-400' },
   { id: 'tone_technical', label: 'Tone: Technical', color: 'text-pink-400' },

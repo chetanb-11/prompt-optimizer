@@ -10,11 +10,11 @@ export const OPTIMIZE_SCHEMA = {
   properties: {
     optimized: {
       type: 'string',
-      description: 'The optimized version of the user prompt',
+      description: 'Only the rewritten prompt, ready to use',
     },
     explanation: {
       type: 'string',
-      description: 'Brief explanation of what was improved and why',
+      description: 'Briefly list the main changes and why each helps',
     },
   },
   required: ['optimized', 'explanation'],
@@ -83,8 +83,8 @@ export const COMPARE_SCHEMA = {
         type: 'object',
         properties: {
           id: { type: 'string', description: 'Variant label (A, B, C, etc.)' },
-          optimized: { type: 'string' },
-          explanation: { type: 'string' },
+          optimized: OPTIMIZE_SCHEMA.properties.optimized,
+          explanation: OPTIMIZE_SCHEMA.properties.explanation,
           approach: { type: 'string', description: 'Brief name for the optimization approach used' },
         },
         required: ['id', 'optimized', 'explanation', 'approach'],
@@ -111,43 +111,57 @@ export const CONVERT_SCHEMA = {
 
 // ── Optimization Mode System Prompts ───────────────────────
 
+const goalAndCheck = `State a clear goal and concrete success criteria based on the user's requirements. Ask for a final check against those criteria before returning the answer.`;
+
+const exampleSource = `Use the user's own examples or clearly marked placeholders such as [example input] and [expected output]. Never invent facts.`;
+
+const contextOrder = 'Place long context before the question in the rewritten prompt.';
+
+const standaloneRule = `Each rewritten prompt must stand alone. Include all context needed to use it in a fresh conversation.
+Keep every requirement, listed item, number and name. Preserve exact values, units, constraints and supplied examples.
+Never refer to "the original request" or "the provided list". Write out the actual instructions and complete lists instead.
+Before returning, check each detail against the user's input and restore any omissions.`;
+
+function mode(instruction) {
+  return `${instruction}
+Preserve the user's intent. Never invent facts.
+${standaloneRule}
+${contextOrder}
+Follow the response schema. When it includes "optimized", put only the rewritten prompt there. In "explanation", briefly list the main changes and why each helps.`;
+}
+
 export const MODE_PROMPTS = {
-  clarity: `Rewrite the user's prompt to be maximally clear, structured, and unambiguous while preserving original intent. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  clarity: mode("Rewrite the user's prompt to be clear, structured and unambiguous."),
 
-  concise: `Compress the user's prompt to use the fewest tokens possible while preserving all essential requirements, constraints, and examples. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  concise: mode("Shorten wording and remove redundancy. Never drop a requirement to save tokens."),
 
-  reasoning: `Enhance the user's prompt with concise, task-specific step-by-step reasoning and verification instructions while preserving original intent. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  reasoning: mode(`Rewrite the user's prompt for a verifiable answer. ${goalAndCheck}`),
 
-  system_prompt: `Convert the user's prompt into a self-contained, production-ready LLM system prompt with clear role, rules, response format, and guardrails. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  system_prompt: mode("Convert the user's prompt into a self-contained system prompt with a clear role, rules, response format and guardrails."),
 
-  tone_formal: `Rewrite the user's prompt in a formal, professional tone while preserving all functional requirements and constraints. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  tone_formal: mode("Rewrite the user's prompt in a formal, professional tone."),
 
-  tone_technical: `Rewrite the user's prompt using precise technical terminology and engineering specifications while preserving all functional requirements. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  tone_technical: mode("Rewrite the user's prompt using precise technical terminology and engineering specifications."),
 
-  tone_creative: `Rewrite the user's prompt with a vivid, creative, engaging tone while preserving all functional requirements and clarity. Output ONLY the improved prompt. No preamble, no explanation, no alternatives.`,
+  tone_creative: mode("Rewrite the user's prompt in a vivid, engaging tone while keeping the task clear."),
 };
 
 // ── Preset System Prompts ──────────────────────────────────
 
 export const PRESET_INSTRUCTIONS = {
   chatgpt: `ADDITIONAL OPTIMIZATION FOR ChatGPT:
-- Use markdown formatting (headers, bold, code blocks) in the prompt
-- Include explicit output format instructions (ChatGPT responds well to these)
-- Add "Let's think about this step by step" for complex tasks
-- Use role-play framing ("Act as a...") which ChatGPT excels at
-- Add examples in the prompt when possible (few-shot style)
-- Specify response length expectations`,
+- Use Markdown headings to separate the task, constraints and output format when useful.
+- Specify the required format and any requested length.
+- ${contextOrder}
+- Add examples only when the output format is complex. ${exampleSource}`,
 
   claude: `ADDITIONAL OPTIMIZATION FOR Claude:
-- Use XML tags for structured sections (<context>, <task>, <constraints>, <output_format>)
-- Claude responds exceptionally well to XML-structured prompts
-- Add explicit chain-of-thought instructions with <thinking> tags
-- Include detailed context — Claude handles long context very well
-- Be very specific about constraints — Claude follows them precisely
-- Use "Please" and natural language — Claude's alignment responds well to polite prompts`,
+- Separate <context>, <task>, <constraints> and <output_format> with XML tags where useful.
+- ${contextOrder}
+- Include a few relevant examples, each in its own <example>...</example> tags. ${exampleSource}`,
 
   api_efficient: `ADDITIONAL OPTIMIZATION FOR API Token Efficiency:
-- Minimize tokens while preserving all critical information
+- Minimize tokens while preserving every requirement and all supplied details
 - Remove all unnecessary words, filler, and redundancy
 - Use abbreviations and shorthand where meaning is preserved
 - Structure as compact key-value or bullet format
@@ -158,21 +172,17 @@ export const PRESET_INSTRUCTIONS = {
   beginner: `ADDITIONAL OPTIMIZATION FOR Beginner-Friendly Use:
 - Use simple, everyday language — avoid jargon
 - Add brief explanations for any technical terms that must remain
-- Include 1-2 concrete examples of expected input→output
+- Include 1-2 input/output examples. ${exampleSource}
 - Break complex instructions into small, numbered steps
 - Add encouraging context ("This will help you...")
 - Include a "What to expect" section describing the response format
 - Make the prompt self-explanatory for someone new to AI`,
 
   gemini: `ADDITIONAL OPTIMIZATION FOR Google Gemini:
-- Use clear system instruction framing — Gemini excels with explicit role definitions
-- Structure prompts for JSON/structured output when the task suits it
-- Leverage Gemini's strong instruction-following by being precise and direct
-- Add grounding context — Gemini handles long context windows exceptionally well
-- Use numbered steps for multi-part tasks — Gemini follows sequential instructions accurately
-- Specify output format explicitly (Gemini supports JSON, markdown, plain text natively)
-- For reasoning tasks, add "Think step by step and show your reasoning" — Gemini's thinking models benefit greatly
-- Include constraints and edge cases — Gemini adheres to guardrails precisely`,
+- Keep key constraints at the start of the rewritten prompt.
+- ${contextOrder}
+- Include examples by default. ${exampleSource}
+- State the required output format and finish with the specific question or task.`,
 };
 
 // ── Scoring System Prompt ──────────────────────────────────
@@ -220,17 +230,19 @@ Provide 3-5 specific, actionable suggestions for improvement.`;
 export const COMPARISON_PROMPT = `You are a world-class prompt engineer. Your task is to generate MULTIPLE DISTINCT optimized variants of the user's prompt.
 
 RULES:
+- Apply this rule independently to every variant, including Minimal & Direct.
+${standaloneRule}
 - Each variant must use a DIFFERENT optimization approach/strategy
 - Variants should be meaningfully different, not minor rewording variations
 - Label each variant (A, B, C, etc.)
-- Give each variant a brief "approach" name (e.g., "Structured Specification", "Minimal & Direct", "Chain-of-Thought")
-- Explain what makes each variant unique
+- Give each variant a brief "approach" name (e.g., "Structured Specification", "Minimal & Direct", "Goal and Verification")
+- In each variant, put only the rewritten prompt in "optimized". In "explanation", list the main changes and why they help distinguish this approach.
 
 VARIANT STRATEGIES TO CHOOSE FROM:
 1. Structured Specification: Heavy structure, explicit sections, formal
-2. Minimal & Direct: Ultra-concise, command-style, no fluff
-3. Chain-of-Thought: Reasoning steps, verification, systematic
-4. Example-Driven: Include input/output examples, few-shot style
+2. Minimal & Direct: Shorten wording while retaining every requirement
+3. Goal and Verification: ${goalAndCheck}
+4. Example-Driven: Include input/output examples. ${exampleSource}
 5. Role-Based: Strong persona definition, behavioral rules
 6. Conversational: Natural language, context-rich, engaging
 
@@ -285,6 +297,9 @@ CURRENT STEP: {STEP_MODE}
 
 You are receiving a prompt that may have already been partially optimized by previous steps.
 Apply ONLY the optimization specified by the current step mode.
+Apply this rule to every step result and the final prompt, even when earlier steps contain the same details.
+${standaloneRule}
+For chain steps, put the rewritten prompt in "result" and the main changes and why they help in "explanation". Put the last rewritten prompt in "final".
 Do not re-do work from previous steps — build on what's already there.
 
 IMPORTANT: Your optimization should complement (not duplicate or undo) previous transformations.`;

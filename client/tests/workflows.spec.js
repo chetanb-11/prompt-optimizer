@@ -118,3 +118,13 @@ test('templates search/expand, chain step reordering, and optimizer reset work',
   await page.locator('#reset-btn').click();
   await expect(input).toHaveValue('');
 });
+
+test('the new goals label selects the existing reasoning mode', async ({ page }) => {
+  await page.goto('/');
+  const mode = page.getByRole('button', { name: /Clear goals, final check/ });
+  await mode.tap();
+  await expect(page.locator('#mode-reasoning')).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/chain');
+  await expect(page.locator('select').first().locator('option[value="reasoning"]'))
+    .toHaveText('Clear goals, final check');
+});
