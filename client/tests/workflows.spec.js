@@ -4,6 +4,16 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/health', route => route.fulfill({ json: { status: 'ok' } }));
 });
 
+test('an unknown route offers a link back to the Optimizer', async ({ page }) => {
+  await page.goto('/missing/nested-page');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  const link = page.getByRole('link', { name: 'Go to Optimizer' });
+  await expect(link).toHaveAttribute('href', '/');
+  await link.click();
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('#prompt-input')).toBeVisible();
+});
+
 test('a failed or oversized PDF keeps existing context', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Context', exact: true }).click();

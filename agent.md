@@ -165,3 +165,12 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   After clean installs, 37 server tests, 6 client unit tests and 4 Playwright
   tests passed. Chromium 158 was supplied separately after the bundled
   browser download returned 403. Vite 6.4.6 built with a chunk-size warning.
+
+## Gemini release integration
+
+- Merged `ui/polish` and `codex/security-updates` into the release branch
+  based on `codex/stream-timeout`. Both clean installs succeeded.
+- `client/src/App.jsx` routes unmatched paths to `client/src/pages/NotFound.jsx`
+  so the existing layout shows a recovery link instead of an empty page.
+  The new Playwright case in `client/tests/workflows.spec.js` verified a
+  nested unknown URL and followed the link back to the Optimizer input.
