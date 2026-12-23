@@ -33,6 +33,7 @@ export default function Optimizer() {
   const [activeAction, setActiveAction] = useState(null);
   const [completion, setCompletion] = useState('');
   const results = useRef(null);
+  const output = useRef(null);
   const activeRequest = useRef(null);
   const busy = store.isLoading || store.isScoring;
 
@@ -45,6 +46,20 @@ export default function Optimizer() {
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   }, [activeAction]);
+
+  useEffect(() => {
+    if (!completion || !store.result || store.scores) return;
+    // Allow the one native scroll to finish even on a fast cached response.
+    const timer = setTimeout(() => {
+      const panel = output.current;
+      const rect = panel?.getBoundingClientRect();
+      const header = document.querySelector('header').getBoundingClientRect();
+      if (panel?.id !== 'tabpanel-output' || rect.top >= window.innerHeight || rect.bottom <= header.bottom) {
+        toast.success(completion, { ariaProps: { role: 'status', 'aria-live': 'off' } });
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [completion, store.result, store.scores]);
 
   useEffect(() => () => {
     const request = activeRequest.current;
@@ -118,7 +133,6 @@ export default function Optimizer() {
         store.setLoading(false);
         trackOptimization(mode, preset);
         setCompletion(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
-        toast.success(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
       },
       onError(error) {
         if (activeRequest.current !== request) return;
@@ -356,6 +370,7 @@ export default function Optimizer() {
           )}
           {/* Tab Content */}
           <div
+            ref={output}
             role="tabpanel"
             id={`tabpanel-${store.activeTab}`}
             aria-labelledby={`tab-${store.activeTab}`}

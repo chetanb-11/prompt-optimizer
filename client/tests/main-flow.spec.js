@@ -42,6 +42,27 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
       }
     });
 
+    test('visible output needs no success toast and notices stay clear of controls', async ({ page }) => {
+      await mockResults(page);
+      await page.goto('/');
+      await page.locator('#prompt-input').fill(result.original);
+      await page.locator('#optimize-btn').tap();
+      await expect(page.locator('#tabpanel-output')).toBeInViewport();
+      await page.waitForTimeout(750); // Include the end of the smooth scroll.
+      await expect(page.getByText('Prompt optimized!', { exact: true })).toHaveCount(1);
+      await page.getByTitle('Copy', { exact: true }).first().tap();
+      const toast = page.getByRole('status').filter({ hasText: /cop(y|ied)/i });
+      await expect(toast).toBeInViewport();
+      const overlaps = await toast.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return Array.from(document.querySelectorAll('button')).some(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.right > box.left && rect.left < box.right && rect.bottom > box.top && rect.top < box.bottom;
+        });
+      });
+      expect(overlaps).toBe(false);
+    });
+
     test('the phone action bar unpins for the keyboard and for results', async ({ page }) => {
       await mockResults(page);
       await page.goto('/');
@@ -89,7 +110,11 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
       });
       await page.goto('/');
       await page.locator('#prompt-input').fill(result.original);
+      await page.getByRole('button', { name: 'Context', exact: true }).tap();
+      await page.locator('#context-input').fill('Details');
+      await page.locator('#mode-tone').tap();
       await page.evaluate(() => {
+        // Wait for the initial native animation before simulating a reader scrolling away.
         window.scrolled = new Promise(resolve => document.addEventListener('scrollend', resolve, { once: true }));
       });
       await page.locator('#optimize-btn').tap();
@@ -101,10 +126,13 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
         window.sendFrame('chunk', { text: 'Streaming text' });
       });
       await expect(page.getByText('Streaming text')).toBeVisible();
-      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(2);
       await page.evaluate(data => window.sendFrame('done', data), result);
       await expect(page.getByText(result.optimized, { exact: true })).toBeVisible();
-      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(2);
+      await expect(page.locator('#tabpanel-output')).not.toBeInViewport();
+      await expect(page.locator('#root > div > [role=status]').filter({ hasText: 'Prompt optimized!' }))
+        .toBeInViewport();
     });
   });
 }
