@@ -28,7 +28,9 @@ async function expectDraft(page) {
   await expect(page.locator('#context-input')).toHaveValue('Include examples');
   await expect(page.locator('#mode-tone')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Technical', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#preset-claude')).toHaveAttribute('aria-pressed', 'true');
+  const selected = page.locator('#preset-claude');
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#preset-description')).toHaveText(await selected.getAttribute('title'));
 }
 
 for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
