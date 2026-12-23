@@ -1,12 +1,27 @@
-import * as pdfjsLib from 'pdfjs-dist';
-
-// Use the bundled worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.mjs',
-  import.meta.url
-).toString();
-
 const MAX_CONTEXT_CHARS = 12000;
+
+let pdfjsPromise = null;
+
+async function loadPdfJs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import('pdfjs-dist')
+      .then((pdfjsLib) => {
+        // Use the bundled worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+          'pdfjs-dist/build/pdf.worker.mjs',
+          import.meta.url
+        ).toString();
+        return pdfjsLib;
+      })
+      .catch((err) => {
+        pdfjsPromise = null;
+        throw new Error('Could not load the PDF reader. Please refresh the page and try again.', {
+          cause: err,
+        });
+      });
+  }
+  return pdfjsPromise;
+}
 
 /**
  * Extract text content from a PDF file.
@@ -14,6 +29,7 @@ const MAX_CONTEXT_CHARS = 12000;
  * @returns {Promise<{ text: string, originalLength: number }>} - Truncated text and original extracted length
  */
 export async function extractTextFromPDF(file) {
+  const pdfjsLib = await loadPdfJs();
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 

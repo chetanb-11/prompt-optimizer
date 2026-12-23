@@ -1,7 +1,6 @@
 import toast from 'react-hot-toast';
 import usePromptStore from '../../store/promptStore';
 import { estimateTokens, countWords, countChars } from '../../utils/tokenCounter';
-import { extractTextFromPDF } from '../../utils/pdfParser';
 import { X, Upload, Loader2, AlertTriangle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -82,8 +81,15 @@ export default function PromptInput({ onSubmit }) {
       let originalLength = 0;
 
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        // Parse PDF to extract readable text
-        const extracted = await extractTextFromPDF(file);
+        // Load PDF parsing code only when a PDF is uploaded
+        let pdfParser;
+        try {
+          pdfParser = await import('../../utils/pdfParser');
+        } catch (loadErr) {
+          console.error('Failed to load PDF reader:', loadErr);
+          throw new Error('Could not load the PDF reader. Please refresh the page and try again.');
+        }
+        const extracted = await pdfParser.extractTextFromPDF(file);
         text = extracted.text;
         originalLength = extracted.originalLength;
         if (!text.trim()) {
