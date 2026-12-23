@@ -145,3 +145,10 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   `server/src/services/geminiService.test.js` checks serialized SDK requests,
   fallback, overrides and error handling, including a textless final event.
   All 32 server tests passed with mocked Gemini responses.
+- `server/src/services/geminiService.js` can return the successful attempt's
+  model separately from the parsed response. `server/src/services/optimizeService.js`
+  uses it for both token counts and pricing. The primary input count still
+  runs concurrently, and only a fallback needs a fresh input count. The cache
+  distinguishes requested models and preserves the answering model's estimate.
+  `server/src/services/geminiService.test.js` covers primary and fallback costs
+  for optimization and streaming refinement, including cache hits. 36/36 passed.

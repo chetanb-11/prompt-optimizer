@@ -9,10 +9,10 @@ const CACHE_MAX_ENTRIES = 300;
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const optimizeCache = new Map();
 
-function buildCacheKey({ prompt, modeKey, preset, context, iteration }) {
+function buildCacheKey({ prompt, modeKey, preset, context, iteration, model }) {
   const normalized = prompt.trim().replace(/\s+/g, ' ');
   return createHash('sha256')
-    .update(JSON.stringify({ prompt: normalized, modeKey, preset: preset || null, context: context || null, iteration: iteration ?? null }))
+    .update(JSON.stringify({ prompt: normalized, model, modeKey, preset: preset || null, context: context || null, iteration: iteration ?? null }))
     .digest('hex');
 }
 
@@ -46,7 +46,8 @@ async function optimize({ prompt, mode, toneStyle, preset, context, iteration },
     throw new AppError('Unsupported optimization mode or tone.', 400, mode === 'tone' ? 'INVALID_TONE' : 'INVALID_MODE');
   }
 
-  const cacheKey = buildCacheKey({ prompt, modeKey, preset, context, iteration });
+  const primaryModel = options.model || MODEL;
+  const cacheKey = buildCacheKey({ prompt, modeKey, preset, context, iteration, model: primaryModel });
   const cached = getCachedOptimization(cacheKey);
   if (cached) {
     if (onChunk && cached.optimized) onChunk(cached.optimized);
@@ -71,19 +72,20 @@ async function optimize({ prompt, mode, toneStyle, preset, context, iteration },
   }
 
   const { signal } = options;
-  const originalTokensPromise = countTokens(prompt, signal).catch((err) => {
+  const originalTokensPromise = countTokens(prompt, signal, primaryModel).catch((err) => {
     if (signal?.aborted) return null;
     throw err;
   });
 
-  const result = onChunk
-    ? await generateJSONStream(systemPrompt, userMessage, OPTIMIZE_SCHEMA, onChunk, options)
-    : await generateJSON(systemPrompt, userMessage, OPTIMIZE_SCHEMA);
+  const generationOptions = { ...options, includeModel: true };
+  const { data: result, model } = onChunk
+    ? await generateJSONStream(systemPrompt, userMessage, OPTIMIZE_SCHEMA, onChunk, generationOptions)
+    : await generateJSON(systemPrompt, userMessage, OPTIMIZE_SCHEMA, generationOptions);
 
   signal?.throwIfAborted();
   const [original, optimized] = await Promise.all([
-    originalTokensPromise,
-    countTokens(result.optimized, signal),
+    model === primaryModel ? originalTokensPromise : countTokens(prompt, signal, model),
+    countTokens(result.optimized, signal, model),
   ]);
   signal?.throwIfAborted();
 
@@ -92,7 +94,7 @@ async function optimize({ prompt, mode, toneStyle, preset, context, iteration },
     optimized: result.optimized,
     explanation: result.explanation,
     tokenCount: { original, optimized },
-    estimatedCost: estimateCost(original, optimized, MODEL),
+    estimatedCost: estimateCost(original, optimized, model),
   };
   setCachedOptimization(cacheKey, output);
   return output;

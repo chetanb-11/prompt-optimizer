@@ -3,10 +3,12 @@ import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { requestDiagnostics } from '../middleware/requestDiagnostics.js';
 import { generateWithRetry, countWithDeadline } from './geminiRequests.js';
+import { estimateCost } from '../utils/tokenEstimator.js';
 import { OPTIMIZE_SCHEMA, SCORE_SCHEMA, COMPARE_SCHEMA, CONVERT_SCHEMA } from '../prompts/systemPrompts.js';
 
 process.env.GEMINI_API_KEY = 'offline-test';
 const { generateJSON, generateJSONStream } = await import('./geminiService.js');
+const { optimizePrompt, reOptimizeStream } = await import('./optimizeService.js');
 
 function checkTypes(schema) {
   assert.ok(['object', 'array', 'string', 'integer', 'number', 'boolean', 'null'].includes(schema.type));
@@ -155,3 +157,36 @@ test('a truncated fallback preserves the token limit override and the specific e
     { statusCode: 502, code: 'TRUNCATED_RESPONSE' });
   assert.deepEqual(limits, [2048, 2048]);
 });
+
+for (const stream of [false, true]) {
+  for (const fallback of [false, true]) {
+    const primary = 'gemini-3.5-flash-lite';
+    const answered = fallback ? 'gemini-3.8-flash' : primary;
+    const kind = stream ? 'streaming refinement' : 'optimization';
+    test(kind + ' estimates the cost of ' + answered + ' and preserves it on cache hits', async t => {
+      const attempts = [];
+      const counts = [];
+      t.mock.method(globalThis, 'fetch', async (url, init) => {
+        const request = new Request(url, init);
+        const [, model, method] = new URL(request.url).pathname.match(/models\/([^:]+):(.+)$/);
+        if (method === 'countTokens') {
+          counts.push(model);
+          const { contents } = await request.json();
+          return Response.json({ totalTokens: contents[0].parts[0].text === 'better' ? 100 : 200 });
+        }
+        attempts.push(model);
+        if (fallback && model === primary) return Response.json({ error: { code: 404 } }, { status: 404 });
+        return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
+      });
+
+      const input = { prompt: kind + answered, mode: 'clarity', iteration: 2 };
+      const run = () => stream ? reOptimizeStream(input, () => {}) : optimizePrompt(input);
+      const result = await run();
+      assert.deepEqual(result.tokenCount, { original: 200, optimized: 100 });
+      assert.deepEqual(result.estimatedCost, estimateCost(200, 100, answered));
+      assert.deepEqual((await run()).estimatedCost, result.estimatedCost);
+      assert.deepEqual(attempts, fallback ? [primary, answered] : [primary]);
+      assert.deepEqual(counts.slice(-2), [answered, answered]);
+    });
+  }
+}

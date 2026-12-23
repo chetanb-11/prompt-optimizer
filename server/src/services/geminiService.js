@@ -80,7 +80,8 @@ function parseJSONResponse(text, finishReason) {
  * @param {string} userPrompt - User's input text
  * @param {object} schema - JSON schema for structured output
  * @param {object} [options] - Optional config overrides
- * @returns {Promise<object>} Parsed JSON response
+ * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
+ * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
 export async function generateJSON(systemPrompt, userPrompt, schema, options = {}) {
   const startedAt = performance.now();
@@ -100,7 +101,8 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
           },
         });
 
-        return parseJSONResponse(res.text, res.candidates?.[0]?.finishReason);
+        const data = parseJSONResponse(res.text, res.candidates?.[0]?.finishReason);
+        return options.includeModel ? { data, model } : data;
       },
       options.model || MODEL,
       combineSignals(requestSignal(), options.signal)
@@ -152,7 +154,8 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
  * @param {object} schema - JSON schema for structured output
  * @param {Function} onChunk - Callback receiving each text chunk as it arrives
  * @param {object} [options] - Optional config overrides
- * @returns {Promise<object>} Parsed JSON response (after streaming completes)
+ * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
+ * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
 export async function generateJSONStream(systemPrompt, userPrompt, schema, onChunk, options = {}) {
   const startedAt = performance.now();
@@ -199,7 +202,8 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
         }
 
         signal?.throwIfAborted();
-        return parseJSONResponse(fullText, finishReason);
+        const data = parseJSONResponse(fullText, finishReason);
+        return options.includeModel ? { data, model } : data;
       },
       options.model || MODEL,
       combineSignals(requestSignal(), options.signal)
@@ -214,6 +218,6 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
 /**
  * Count tokens for a given text using the Gemini API with a bounded deadline.
  */
-export function countTokens(text, signal) {
-  return countWithDeadline(getClient().models, MODEL, text, combineSignals(requestSignal(), signal));
+export function countTokens(text, signal, model = MODEL) {
+  return countWithDeadline(getClient().models, model, text, combineSignals(requestSignal(), signal));
 }
