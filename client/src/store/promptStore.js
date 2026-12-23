@@ -30,9 +30,13 @@ export function latestOptimizedText({ iterations, result }) {
   return iterations.at(-1)?.optimized ?? result?.optimized;
 }
 
-const usePromptStore = create((set, get) => ({
+const initialDraft = readDraft();
+const usePromptStore = create((set) => ({
   // ── Input State ───────────────────────────────────────
-  ...readDraft(),
+  ...initialDraft,
+  showContext: Boolean(initialDraft.context),
+  promptWarning: null,
+  contextWarning: null,
 
   // ── Output State ──────────────────────────────────────
   result: null,
@@ -45,11 +49,12 @@ const usePromptStore = create((set, get) => ({
   iterations: [], // For multi-iteration optimization
 
   // ── Actions ───────────────────────────────────────────
-  setPrompt: (prompt) => set({ prompt }),
+  setPrompt: (prompt, promptWarning = null) => set({ prompt, promptWarning }),
+  setShowContext: (showContext) => set({ showContext }),
   setMode: (mode) => set({ mode }),
   setToneStyle: (toneStyle) => set({ toneStyle }),
   setPreset: (preset) => set((s) => ({ preset: s.preset === preset ? null : preset })),
-  setContext: (context) => set({ context }),
+  setContext: (context, contextWarning = null) => set({ context, contextWarning }),
   setResult: (result) => set({ result }),
   setScores: (scores) => set({ scores }),
   setLoading: (isLoading) => set({ isLoading }),
@@ -72,6 +77,7 @@ const usePromptStore = create((set, get) => ({
   loadPrompt: (prompt) =>
     set({
       prompt,
+      promptWarning: null,
       result: null,
       scores: null,
       iterations: [],
@@ -82,6 +88,9 @@ const usePromptStore = create((set, get) => ({
   reset: () =>
     set({
       ...defaults,
+      showContext: false,
+      promptWarning: null,
+      contextWarning: null,
       result: null,
       scores: null,
       isLoading: false,

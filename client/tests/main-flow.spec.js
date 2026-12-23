@@ -149,6 +149,44 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
       await expect(page.locator('#prompt-input')).toHaveValue('');
     });
 
+    test('Undo restores the draft, selected tab, score and refined output', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await mockResults(page);
+      await page.goto('/');
+      await fillDraft(page);
+      await page.locator('#optimize-btn').tap();
+      await page.locator('#reoptimize-btn').tap();
+      await expect(page.locator('#tabpanel-output')).toContainText('Second version');
+      await page.locator('#score-btn').tap();
+      await expect(page.getByText('Overall Score', { exact: true })).toBeVisible();
+      await page.locator('#reset-btn').tap();
+      await expect(page.getByText('Cleared', { exact: true })).toBeInViewport();
+      await expect(page.locator('#results-heading')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Undo' }).tap();
+      await expectDraft(page);
+      await expect(page.locator('#tab-score')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByText('Overall Score', { exact: true })).toBeVisible();
+      await page.locator('#tab-output').tap();
+      await expect(page.locator('#tabpanel-output')).toContainText('Second version');
+      await expect(page.locator('#tabpanel-output')).toContainText('v2');
+      await page.reload();
+      await expectDraft(page);
+    });
+
+    test('Undo expires after eight seconds', async ({ page }) => {
+      await page.clock.install();
+      await page.goto('/');
+      await page.locator('#prompt-input').fill(result.original);
+      await page.locator('#reset-btn').tap();
+      const undo = page.getByRole('button', { name: 'Undo' });
+      await expect(undo).toBeVisible();
+      await page.clock.fastForward(7000);
+      await expect(undo).toBeVisible();
+      await page.clock.fastForward(1100);
+      await expect(undo).toHaveCount(0);
+      await expect(page.locator('#prompt-input')).toHaveValue('');
+    });
+
     test('stream chunks and completion leave the reader where they scrolled', async ({ page }) => {
       await page.addInitScript(() => {
         const fetch = window.fetch;

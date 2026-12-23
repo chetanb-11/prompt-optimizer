@@ -29,6 +29,13 @@ export default function Optimizer() {
     return () => viewport.removeEventListener('resize', checkKeyboard);
   }, []);
 
+  const [cleared, setCleared] = useState(null);
+  useEffect(() => {
+    if (!cleared) return;
+    const timer = setTimeout(() => setCleared(null), 8000);
+    return () => clearTimeout(timer);
+  }, [cleared]);
+
   const [failure, setFailure] = useState(null);
   const [activeAction, setActiveAction] = useState(null);
   const [completion, setCompletion] = useState('');
@@ -40,6 +47,7 @@ export default function Optimizer() {
   // Scroll once when the action mounts its panel, never on chunks or completion.
   useLayoutEffect(() => {
     if (!activeAction) return;
+    setCleared(null);
     setCompletion('');
     results.current?.scrollIntoView({
       block: 'start',
@@ -292,6 +300,7 @@ export default function Optimizer() {
           <button
             type="button"
             onClick={() => {
+              setCleared({ snapshot: store, failure });
               setCompletion('');
               setFailure(null);
               store.reset();
@@ -304,6 +313,23 @@ export default function Optimizer() {
             <RotateCcw className="w-4 h-4 flex-shrink-0" />
             Reset
           </button>
+        )}
+
+        {cleared && (
+          <div className="flex items-center gap-2 sm:ml-auto text-sm text-text-secondary">
+            <span role="status">Cleared</span>
+            <button
+              type="button"
+              className="min-h-[44px] px-3 rounded-xl font-semibold text-primary-light hover:bg-surface cursor-pointer"
+              onClick={() => {
+                usePromptStore.setState(cleared.snapshot);
+                setFailure(cleared.failure);
+                setCleared(null);
+              }}
+            >
+              Undo
+            </button>
+          </div>
         )}
       </div>
 
