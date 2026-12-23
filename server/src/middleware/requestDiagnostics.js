@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from './errorHandler.js';
 
 const requests = new AsyncLocalStorage();
+const REQUEST_TIMEOUT_MS = 55000;
 const operations = new Map([
   ['/optimize', 'optimize'], ['/optimize/iterate', 'reoptimize'],
   ['/score', 'score'], ['/compare', 'compare'], ['/convert', 'convert'], ['/chain', 'chain'],
@@ -13,13 +14,14 @@ export function requestDiagnostics(req, res, next) {
   const operation = operations.get(req.path.toLowerCase().replace(/\/$/, ''));
   if (req.method !== 'POST' || !operation) return next();
 
+  const started = performance.now();
   const controller = new AbortController();
   const deadline = setTimeout(() => {
     controller.abort(new AppError('AI request timed out. Please try again.', 504, 'AI_TIMEOUT'));
-  }, 55000);
+  }, REQUEST_TIMEOUT_MS);
   const request = {
     signal: controller.signal,
-    requestId: randomUUID(), operation, started: performance.now(),
+    requestId: randomUUID(), operation, started,
     firstOutputMs: null, errorCode: null,
   };
   res.setHeader('X-Request-Id', request.requestId);
@@ -49,6 +51,10 @@ export function requestDiagnostics(req, res, next) {
 
 export function requestSignal() {
   return requests.getStore()?.signal;
+}
+
+export function requestDeadlineMs() {
+  return (requests.getStore()?.started ?? performance.now()) + REQUEST_TIMEOUT_MS;
 }
 
 export function recordFirstOutput() {

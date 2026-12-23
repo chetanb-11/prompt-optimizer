@@ -180,3 +180,10 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   measures the targets and checks removal at 320px. Chromium reported
   44px squares at 320px, 390px and 768px and 20px squares with a fine
   pointer at 1280px. The main content fit at every width.
+- `server/src/middleware/requestDiagnostics.js` exposes the original 55s
+  request deadline. `server/src/services/geminiRequests.js` limits the
+  non-streaming primary and its retries to the first 34s when a different
+  fallback is available. This reserves 20s for generation and 1s for token
+  counts. `server/src/services/geminiService.test.js` reproduced a hung
+  primary, then verified a 20s fallback completed at 54s with 3s of setup.
+  A second test verified that a 503 at 33.9s skips backoff.

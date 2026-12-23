@@ -1,6 +1,6 @@
 import { setTimeout as delayWithSignal } from 'node:timers/promises';
 import { AppError } from '../middleware/errorHandler.js';
-import { logModelEvent, recordModelTiming, requestSignal } from '../middleware/requestDiagnostics.js';
+import { logModelEvent, recordModelTiming, requestDeadlineMs, requestSignal } from '../middleware/requestDiagnostics.js';
 import { roughTokenCount } from '../utils/tokenEstimator.js';
 
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash';
@@ -9,7 +9,8 @@ const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash';
 const MAX_ATTEMPTS = 3; // 1 initial attempt + up to 2 retries
 const FIRST_CHUNK_TIMEOUT_MS = 10000;
 const STREAM_IDLE_TIMEOUT_MS = 10000;
-const NON_STREAM_TIMEOUT_MS = 45000; // Allow a full 8192-token reply within the 55s request deadline.
+const NON_STREAM_TIMEOUT_MS = 45000;
+const FALLBACK_RESERVE_MS = 20000;
 const TOKEN_COUNT_TIMEOUT_MS = 1000;
 const BASE_DELAY_MS = 500; // Exponential backoff with jitter before fallback
 
@@ -97,11 +98,12 @@ export async function generateWithRetry(apiFn, primaryModel, signal = requestSig
   }
 }
 
-async function runAttempt(apiFn, model, signal, onText) {
+async function runAttempt(apiFn, model, signal, onText, timeoutMs) {
+  if (timeoutMs <= 0) throw new DOMException('Attempt timed out', 'TimeoutError');
   const controller = new AbortController();
   const attemptSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   const timeout = () => controller.abort(new DOMException('Attempt timed out', 'TimeoutError'));
-  let timer = setTimeout(timeout, onText ? FIRST_CHUNK_TIMEOUT_MS : NON_STREAM_TIMEOUT_MS);
+  let timer = setTimeout(timeout, timeoutMs);
 
   // Every provider chunk counts as activity, even if it has no preview text.
   function onStreamChunk(delta) {
@@ -119,9 +121,17 @@ async function runAttempt(apiFn, model, signal, onText) {
 }
 
 async function attemptGeneration(apiFn, primaryModel, signal, stream) {
+  // All primary attempts and backoff share one budget. Leave time for token counts too.
+  const deadline = requestDeadlineMs();
+  const primaryDeadline = !stream && primaryModel !== FALLBACK_MODEL
+    ? deadline - FALLBACK_RESERVE_MS - TOKEN_COUNT_TIMEOUT_MS
+    : deadline;
   let model = primaryModel;
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted();
+    const isFallback = model !== primaryModel;
+    const timeoutMs = stream ? FIRST_CHUNK_TIMEOUT_MS
+      : Math.min(NON_STREAM_TIMEOUT_MS, (isFallback ? deadline : primaryDeadline) - performance.now());
     let sentText = false;
     const onText = stream && (delta => {
       sentText = true;
@@ -129,15 +139,17 @@ async function attemptGeneration(apiFn, primaryModel, signal, stream) {
     });
 
     try {
-      return await runAttempt(apiFn, model, signal, onText);
+      return await runAttempt(apiFn, model, signal, onText, timeoutMs);
     } catch (error) {
       signal?.throwIfAborted();
-      const isFallback = model !== primaryModel;
       if (isFallback) logModelEvent('fallback_failed', model, error);
       if (error instanceof AppError) throw error;
       const status = error?.status || error?.httpStatusCode;
       const canReplay = !sentText || typeof stream.onReset === 'function';
-      const retry = !isFallback && isRetryable(error) && attempt < MAX_ATTEMPTS;
+      const retryable = !isFallback && isRetryable(error) && attempt < MAX_ATTEMPTS &&
+        (error?.name !== 'TimeoutError' || Boolean(stream));
+      const delay = retryable ? Math.round(BASE_DELAY_MS * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5)) : 0;
+      const retry = retryable && (stream || performance.now() + delay < primaryDeadline);
       const canFallback = model !== FALLBACK_MODEL &&
         (status === 404 || status === 408 || status === 429 || status >= 500 || error?.name === 'TimeoutError');
 
@@ -150,10 +162,9 @@ async function attemptGeneration(apiFn, primaryModel, signal, stream) {
       }
 
       if (retry) {
-        const delay = BASE_DELAY_MS * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5);
         logModelEvent('model_retry', model, error);
-        if (signal) await delayWithSignal(Math.round(delay), undefined, { signal });
-        else await sleep(Math.round(delay));
+        if (signal) await delayWithSignal(delay, undefined, { signal });
+        else await sleep(delay);
       } else {
         model = FALLBACK_MODEL;
         logModelEvent('model_fallback', model, error);

@@ -203,6 +203,48 @@ test('non-streaming generation accepts a 30-second reply without retrying', asyn
   assert.equal(fetch.mock.callCount(), 1);
 });
 
+test('a hung non-streaming primary leaves the fallback at least 20 seconds of the request', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  const calls = [];
+  const { res, pending } = start(() => {
+    t.mock.timers.tick(3000); // Request processing before generation.
+    return generateWithRetry((model, signal) => {
+      calls.push({ model, signal, started: Date.now() });
+      if (model === 'primary') return new Promise(() => {}); // Ignores abort.
+      return new Promise(resolve => setTimeout(() => resolve('complete'), 20000));
+    }, 'primary');
+  });
+
+  t.mock.timers.tick(31000);
+  await setImmediate();
+  assert.deepEqual(calls.map(c => c.model), ['primary', 'gemini-3.8-flash']);
+  assert.ok(calls[0].signal.aborted);
+  assert.ok(55000 - calls[1].started >= 20000);
+  t.mock.timers.tick(20000);
+  assert.equal(await pending, 'complete');
+  assert.equal(calls[1].signal.aborted, false);
+  res.emit('finish');
+});
+
+test('a transient failure skips backoff that would consume the fallback reserve', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  const calls = [];
+  const { res, pending } = start(() => generateWithRetry(async model => {
+    calls.push(model);
+    if (model === 'primary') {
+      t.mock.timers.tick(33900);
+      throw { status: 503 };
+    }
+    return 'fallback';
+  }, 'primary'));
+  await setImmediate();
+  assert.deepEqual(calls, ['primary', 'gemini-3.8-flash']);
+  assert.equal(await pending, 'fallback');
+  res.emit('finish');
+});
+
 test('request deadline ends generation even if the provider ignores abort', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let received;
