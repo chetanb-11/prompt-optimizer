@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Script } from 'node:vm';
 import { GoogleGenAI } from '@google/genai';
 import compare from '../src/routes/compare.js';
 import optimize from '../src/routes/optimize.js';
@@ -116,6 +117,29 @@ test('convert json requests only system and user, preserves original prompt, and
     messages: [{ role: 'user', content: trickyPrompt }],
   });
   assert.equal(response.data.converted, JSON.stringify(parsed, null, 2));
+});
+
+test('convert api returns syntactically valid fetch template preserving original prompt', async t => {
+  const trickyPrompt = 'Quote "hi" \\ path\nLine 2 with `code` and नमस्ते दुनिया';
+  let sentSchema;
+  t.mock.method(models, 'generateContentInternal', async params => {
+    sentSchema = params.config?.responseJsonSchema;
+    return { text: JSON.stringify({ system: 'System rule', user: 'Changed by model' }) };
+  });
+
+  const response = await post(convert, '/', { prompt: trickyPrompt, format: 'api' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Object.keys(sentSchema.properties).sort(), ['system', 'user']);
+  assert.deepEqual(sentSchema.required, ['system', 'user']);
+
+  const code = response.data.converted;
+  new Script(code);
+  assert.match(code, /\bfetch\(/);
+  assert.match(code, /process\.env\.GEMINI_API_KEY/);
+  assert.match(code, /YOUR_MODEL_NAME/);
+  assert.match(code, /if \(!response\.ok\)/);
+  assert.ok(code.includes(JSON.stringify(trickyPrompt)));
+  assert.doesNotMatch(code, /temperature|max_tokens|maxOutputTokens/);
 });
 
 test('permanent errors and pre-aborted requests stop immediately', async t => {
