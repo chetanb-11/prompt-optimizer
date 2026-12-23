@@ -136,3 +136,5 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   `optimized` string. Reproduced the failure first and confirmed the decoder
   emitted nothing for plain text. The focused test passed with the original
   checks for one request, the exact preview and `STREAM_INTERRUPTED`.
+- `server/package.json` uses Node test discovery so `npm test` covers both
+  `tests` and `src`. All 21 existing tests passed, including the repaired mock.
