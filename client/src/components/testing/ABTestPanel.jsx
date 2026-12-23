@@ -1,3 +1,4 @@
+import { MODE_LABELS } from '../../utils/formatters';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import usePromptStore from '../../store/promptStore';
@@ -9,7 +10,7 @@ import toast from 'react-hot-toast';
 const MODES = [
   { id: 'clarity', label: 'Clarity' },
   { id: 'concise', label: 'Concise' },
-  { id: 'reasoning', label: 'Reasoning' },
+  { id: 'reasoning', label: MODE_LABELS.reasoning },
   { id: 'system_prompt', label: 'System Prompt' },
   { id: 'tone', label: 'Tone' },
 ];

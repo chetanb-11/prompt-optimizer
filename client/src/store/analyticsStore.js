@@ -1,3 +1,4 @@
+import { MODE_LABELS } from '../utils/formatters';
 import { create } from 'zustand';
 
 const STORAGE_KEY = 'promptforge_analytics';
@@ -92,7 +93,7 @@ const useAnalyticsStore = create((set, get) => ({
     const labels = {
       clarity: 'Clarity',
       concise: 'Concise',
-      reasoning: 'Reasoning',
+      reasoning: MODE_LABELS.reasoning,
       system_prompt: 'System Prompt',
       tone: 'Tone',
     };

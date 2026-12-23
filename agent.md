@@ -210,3 +210,8 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   step result and final prompt to include all requirements and details.
   Concise mode shortens wording only. All six tests in
   `server/src/prompts/systemPrompts.test.js` passed.
+- `client/src/utils/formatters.js` supplies the new reasoning label to
+  OptimizationModes, ChainBuilder, ABTestPanel, history and analyticsStore.
+  `client/tests/workflows.spec.js` verifies the label and unchanged mode ID.
+  All 59 server, 6 client unit and 10 Chromium tests passed. Both npm
+  audits found zero vulnerabilities. Vite built with a chunk size warning.

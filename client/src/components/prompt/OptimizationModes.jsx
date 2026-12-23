@@ -1,3 +1,4 @@
+import { MODE_LABELS } from '../../utils/formatters';
 import usePromptStore from '../../store/promptStore';
 import { Sparkles, Minimize2, Brain, Terminal, Palette } from 'lucide-react';
 
@@ -24,8 +25,8 @@ const MODES = [
   },
   {
     id: 'reasoning',
-    label: 'Add Reasoning',
-    description: 'Chain-of-thought, step-by-step',
+    label: MODE_LABELS.reasoning,
+    description: 'Define success criteria and verify the answer',
     icon: Brain,
     color: 'from-purple-500 to-violet-500',
     activeBg: 'bg-purple-500/10',
