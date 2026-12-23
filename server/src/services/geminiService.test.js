@@ -65,6 +65,11 @@ function mockStreams(t) {
             controller.enqueue(Buffer.from('data: ' + JSON.stringify({ candidates: [candidate] }) + '\n\n'));
             return setImmediate(); // Let the SDK consume the event before advancing the clock.
           },
+          drop(error) { controller.error(error); },
+          truncate() {
+            controller.enqueue(Buffer.from('data: {'));
+            controller.close();
+          },
           fail(status) { controller.error(Object.assign(new Error('interrupted'), { status })); },
           close() { controller.close(); },
         });
@@ -401,3 +406,54 @@ for (const stream of [false, true]) {
     });
   }
 }
+
+test('a drop before preview text retries without resetting the client', async t => {
+  const calls = mockStreams(t);
+  const events = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, text => events.push(text),
+    { onReset: () => events.push('reset') });
+  await setImmediate();
+  await calls[0].send('{"optimized":"');
+  calls[0].drop(new TypeError('terminated'));
+  await setImmediate();
+  t.mock.timers.tick(1000);
+  await setImmediate();
+  assert.equal(calls.length, 2);
+  await calls[1].send('{"optimized":"done"}');
+  calls[1].close();
+  assert.equal((await pending).optimized, 'done');
+  assert.deepEqual(events, ['done']);
+});
+
+test('drops after text reset before every retry and before switching models', async t => {
+  const calls = mockStreams(t);
+  const events = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, text => events.push(text), {
+    includeModel: true,
+    onReset: () => events.push('reset after ' + calls.length),
+  });
+  await setImmediate();
+  for (let i = 0; i < 3; i++) {
+    await calls[i].send('{"optimized":"partial');
+    if (i === 0) calls[i].truncate();
+    else calls[i].drop(Object.assign(new Error('socket closed'), { code: 'ECONNRESET' }));
+    await setImmediate();
+    if (i < 2) t.mock.timers.tick(1500);
+    await setImmediate();
+    assert.equal(calls.length, i + 2);
+  }
+  await calls[3].send('{"optimized":"complete"}');
+  calls[3].close();
+  assert.equal((await pending).model, 'gemini-3.8-flash');
+  assert.deepEqual(events, ['partial', 'reset after 1', 'partial', 'reset after 2', 'partial', 'reset after 3', 'complete']);
+});
+
+test('a dropped stream without reset support cannot replay visible text', async t => {
+  const calls = mockStreams(t);
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, () => {});
+  await setImmediate();
+  await calls[0].send('{"optimized":"partial');
+  calls[0].drop(new TypeError('terminated'));
+  await assert.rejects(pending, { code: 'STREAM_INTERRUPTED' });
+  assert.equal(calls.length, 1);
+});

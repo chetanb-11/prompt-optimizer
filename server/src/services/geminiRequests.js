@@ -1,6 +1,7 @@
 import { setTimeout as delayWithSignal } from 'node:timers/promises';
 import { AppError } from '../middleware/errorHandler.js';
 import { logModelEvent, recordModelTiming, requestDeadlineMs, requestSignal } from '../middleware/requestDiagnostics.js';
+import { modelErrorInfo } from '../utils/modelErrors.js';
 import { roughTokenCount } from '../utils/tokenEstimator.js';
 
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash';
@@ -22,18 +23,10 @@ function sleep(ms) {
 }
 
 /**
- * Determine if an error is retryable (429, 500, 503, 504, or timeout).
- */
-function isRetryable(error) {
-  const status = error?.status || error?.httpStatusCode;
-  return status === 429 || status === 500 || status === 503 || status === 504 || error?.name === 'TimeoutError';
-}
-
-/**
  * Classify a Gemini API error into an AppError with the correct status/code.
  */
 function classifyGeminiError(error) {
-  const status = error?.status || error?.httpStatusCode;
+  const { providerStatus: status } = modelErrorInfo(error);
 
   if (status === 408 || status === 504 || error?.name === 'TimeoutError') {
     return new AppError('AI request timed out. Please try again.', 504, 'AI_TIMEOUT');
@@ -135,7 +128,12 @@ async function attemptGeneration(apiFn, primaryModel, signal, stream) {
     let sentText = false;
     const onText = stream && (delta => {
       sentText = true;
-      stream.onChunk(delta);
+      try {
+        stream.onChunk(delta);
+      } catch {
+        // A failed client write is not a dropped Gemini connection.
+        throw new AppError('Stream interrupted. Please try again.', 502, 'STREAM_INTERRUPTED');
+      }
     });
 
     try {
@@ -144,14 +142,16 @@ async function attemptGeneration(apiFn, primaryModel, signal, stream) {
       signal?.throwIfAborted();
       if (isFallback) logModelEvent('fallback_failed', model, error);
       if (error instanceof AppError) throw error;
-      const status = error?.status || error?.httpStatusCode;
+      const { providerStatus: status, dropped, cancelled } = modelErrorInfo(error);
+      if (cancelled) throw error;
+      const timedOut = !status && error?.name === 'TimeoutError';
       const canReplay = !sentText || typeof stream.onReset === 'function';
-      const retryable = !isFallback && isRetryable(error) && attempt < MAX_ATTEMPTS &&
-        (error?.name !== 'TimeoutError' || Boolean(stream));
+      const retryable = !isFallback && attempt < MAX_ATTEMPTS &&
+        (dropped || [429, 500, 503, 504].includes(status) || (timedOut && stream));
       const delay = retryable ? Math.round(BASE_DELAY_MS * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5)) : 0;
       const retry = retryable && (stream || performance.now() + delay < primaryDeadline);
       const canFallback = model !== FALLBACK_MODEL &&
-        (status === 404 || status === 408 || status === 429 || status >= 500 || error?.name === 'TimeoutError');
+        (dropped || timedOut || status === 404 || status === 408 || status === 429 || status >= 500);
 
       if (!canReplay || (!retry && !canFallback)) {
         if (!isFallback) logModelEvent('model_failed', model, error);
