@@ -97,6 +97,27 @@ test('compare accepts explicit tones, maps legacy tone to tone_formal, and rejec
   }
 });
 
+test('convert json requests only system and user, preserves original prompt, and omits parameters', async t => {
+  const trickyPrompt = 'Quote "hi" \\ path\nLine 2 with `code` and नमस्ते दुनिया';
+  let sentSchema;
+  t.mock.method(models, 'generateContentInternal', async params => {
+    sentSchema = params.config?.responseJsonSchema;
+    return { text: JSON.stringify({ system: 'You are a concise assistant.', user: 'AI rewrote this!' }) };
+  });
+
+  const response = await post(convert, '/', { prompt: trickyPrompt, format: 'json' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Object.keys(sentSchema.properties).sort(), ['system', 'user']);
+  assert.deepEqual(sentSchema.required, ['system', 'user']);
+
+  const parsed = JSON.parse(response.data.converted);
+  assert.deepEqual(parsed, {
+    system: 'You are a concise assistant.',
+    messages: [{ role: 'user', content: trickyPrompt }],
+  });
+  assert.equal(response.data.converted, JSON.stringify(parsed, null, 2));
+});
+
 test('permanent errors and pre-aborted requests stop immediately', async t => {
   let status = 400;
   const call = t.mock.method(models, 'generateContentInternal', async () => { throw Object.assign(Error(), { status }); });
