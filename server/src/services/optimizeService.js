@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { generateJSON, generateJSONStream, countTokens } from './geminiService.js';
+import { generateJSON, generateJSONStream, countTokens, MODEL } from './geminiService.js';
 import { MODE_PROMPTS, PRESET_INSTRUCTIONS, OPTIMIZE_SCHEMA } from '../prompts/systemPrompts.js';
 import { estimateCost } from '../utils/tokenEstimator.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -92,7 +92,7 @@ async function optimize({ prompt, mode, toneStyle, preset, context, iteration },
     optimized: result.optimized,
     explanation: result.explanation,
     tokenCount: { original, optimized },
-    estimatedCost: estimateCost(original, optimized),
+    estimatedCost: estimateCost(original, optimized, MODEL),
   };
   setCachedOptimization(cacheKey, output);
   return output;

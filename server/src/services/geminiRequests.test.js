@@ -19,7 +19,7 @@ test('uses the final provider error when fallback fails', async () => {
     calls.push(model);
     throw { status: model === 'primary' ? 404 : 504 };
   }, 'primary'), { code: 'AI_TIMEOUT', statusCode: 504 });
-  assert.deepEqual(calls, ['primary', 'gemini-2.5-flash']);
+  assert.deepEqual(calls, ['primary', 'gemini-3.8-flash']);
 });
 
 test('recovers from a transient error on the primary model', async () => {
@@ -47,7 +47,7 @@ test('aborts a stalled count and returns an estimate even if the SDK never settl
   assert.equal(signal.aborted, true);
 });
 
-test('falls back once after four overloaded primary attempts', async (t) => {
+test('falls back once after three overloaded primary attempts', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const calls = [];
   const pending = generateWithRetry(async model => {
@@ -55,11 +55,10 @@ test('falls back once after four overloaded primary attempts', async (t) => {
     if (model === 'primary') throw { status: 429 };
     return 'fallback result';
   }, 'primary');
-  for (let i = 0; i < 3; i++) {
-    await Promise.resolve();
-    await Promise.resolve();
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 5; j++) await Promise.resolve();
     t.mock.timers.tick(10000);
   }
   assert.equal(await pending, 'fallback result');
-  assert.deepEqual(calls, ['primary', 'primary', 'primary', 'primary', 'gemini-2.5-flash']);
+  assert.deepEqual(calls, ['primary', 'primary', 'primary', 'gemini-3.8-flash']);
 });

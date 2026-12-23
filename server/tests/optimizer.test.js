@@ -86,8 +86,8 @@ test('transient errors back off before falling back after three primary attempts
     return {text:'{"ok":true}'};
   });
   assert.deepEqual(await generateJSON('system','prompt',{}), {ok:true});
-  assert.deepEqual(attempts, ['gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-  assert.equal(thinkingBudgets[0], 0);
+  assert.deepEqual(attempts, ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+  assert.equal(thinkingBudgets[0], undefined);
   assert.ok(times[1] - times[0] >= 350);
 });
 
@@ -102,4 +102,7 @@ test('rough token and model cost estimates', () => {
   assert.equal(roughTokenCount(''), 0);
   assert.equal(roughTokenCount('12345'), 2);
   assert.equal(estimateCost(1000000,1000000,'gemini-2.5-flash').totalCost, '$2.800000');
+  assert.equal(estimateCost(1000000,1000000).model, 'gemini-3.5-flash-lite');
+  assert.equal(estimateCost(1000000,1000000).totalCost, '$2.800000');
+  assert.equal(estimateCost(1000000,1000000,'gemini-3.8-flash').totalCost, '$4.500000');
 });

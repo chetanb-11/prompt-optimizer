@@ -3,7 +3,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { logModelEvent, recordModelTiming, requestSignal } from '../middleware/requestDiagnostics.js';
 import { roughTokenCount } from '../utils/tokenEstimator.js';
 
-const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash';
 
 // ── Retry & Timeout Configuration ─────────────────────────
 const MAX_ATTEMPTS = 3; // 1 initial attempt + up to 2 retries
