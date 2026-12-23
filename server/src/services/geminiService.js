@@ -1,7 +1,7 @@
 import { generateWithRetry, countWithDeadline } from './geminiRequests.js';
 import { requestSignal } from '../middleware/requestDiagnostics.js';
 import { optimizedTextDecoder } from './optimizedTextDecoder.js';
-import { GoogleGenAI } from '@google/genai';
+import { FinishReason, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { AppError } from '../middleware/errorHandler.js';
 import dotenv from 'dotenv';
 
@@ -31,6 +31,11 @@ function combineSignals(a, b) {
 }
 
 function getThinkingConfig(model) {
+  // Gemini 3 uses levels rather than the legacy token budget.
+  switch (model.split('/').at(-1)) {
+    case 'gemini-3.5-flash-lite': return { thinkingLevel: ThinkingLevel.MINIMAL };
+    case 'gemini-3.8-flash': return { thinkingLevel: ThinkingLevel.LOW };
+  }
   const envBudget = process.env.GEMINI_THINKING_BUDGET;
   if (envBudget !== undefined && envBudget !== '') {
     const parsed = Number.parseInt(envBudget, 10);
@@ -44,9 +49,32 @@ function getThinkingConfig(model) {
   return undefined;
 }
 
+function generationConfig(model, options) {
+  const thinkingConfig = getThinkingConfig(model);
+  return {
+    ...(thinkingConfig ? { thinkingConfig } : {}),
+    temperature: options.temperature ?? 0.4,
+    // Thinking and the visible response share the output limit.
+    maxOutputTokens: options.maxTokens ?? 8192,
+  };
+}
+
+function parseJSONResponse(text, finishReason) {
+  if (finishReason === FinishReason.MAX_TOKENS) {
+    throw new AppError('Gemini reached the output token limit. Try a shorter prompt.', 502, 'TRUNCATED_RESPONSE');
+  }
+  if (!text?.trim()) {
+    throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AppError('Gemini returned invalid or incomplete JSON. Please try again.', 502, 'INVALID_JSON');
+  }
+}
+
 /**
  * Generate a JSON-structured response from Gemini.
- * Uses structured output (responseJsonSchema) to guarantee parseable JSON.
  *
  * @param {string} systemPrompt - System instruction for the model
  * @param {string} userPrompt - User's input text
@@ -60,7 +88,6 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
   try {
     const response = await generateWithRetry(
       async (model, signal) => {
-        const thinkingConfig = getThinkingConfig(model);
         const res = await getClient().models.generateContent({
           model,
           contents: userPrompt,
@@ -69,18 +96,11 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseJsonSchema: schema,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            temperature: options.temperature ?? 0.4,
-            maxOutputTokens: options.maxTokens ?? 1024,
+            ...generationConfig(model, options),
           },
         });
 
-        const text = res.text;
-        if (!text) {
-          throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
-        }
-
-        return JSON.parse(text);
+        return parseJSONResponse(res.text, res.candidates?.[0]?.finishReason);
       },
       options.model || MODEL,
       combineSignals(requestSignal(), options.signal)
@@ -101,16 +121,13 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
   try {
     const response = await generateWithRetry(
       async (model, signal) => {
-        const thinkingConfig = getThinkingConfig(model);
         const res = await getClient().models.generateContent({
           model,
           contents: userPrompt,
           config: {
             abortSignal: signal,
             systemInstruction: systemPrompt,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            temperature: options.temperature ?? 0.4,
-            maxOutputTokens: options.maxTokens ?? 1024,
+            ...generationConfig(model, options),
           },
         });
 
@@ -144,7 +161,6 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
   try {
     const response = await generateWithRetry(
       async (model, signal) => {
-        const thinkingConfig = getThinkingConfig(model);
         const stream = await getClient().models.generateContentStream({
           model,
           contents: userPrompt,
@@ -153,18 +169,18 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseJsonSchema: schema,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            temperature: options.temperature ?? 0.4,
-            maxOutputTokens: options.maxTokens ?? 1024,
+            ...generationConfig(model, options),
           },
         });
 
         let fullText = '';
+        let finishReason;
         const decode = optimizedTextDecoder();
 
         try {
           for await (const chunk of stream) {
             signal?.throwIfAborted();
+            finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
             const text = chunk.text || '';
             if (text) {
               if (!firstTokenAt) firstTokenAt = performance.now();
@@ -183,11 +199,7 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
         }
 
         signal?.throwIfAborted();
-        if (!fullText) {
-          throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
-        }
-
-        return JSON.parse(fullText);
+        return parseJSONResponse(fullText, finishReason);
       },
       options.model || MODEL,
       combineSignals(requestSignal(), options.signal)

@@ -95,3 +95,63 @@ test('disconnect interrupts retry backoff', async () => {
   await assert.rejects(pending, { code: 'CLIENT_DISCONNECTED' });
   assert.equal(attempts, 1);
 });
+
+function geminiResponse(stream, text, finishReason = 'STOP') {
+  const content = { parts: [{ text }] };
+  if (!stream) return Response.json({ candidates: [{ content, finishReason }] });
+
+  // The finish reason can arrive separately, without text.
+  const events = [{ content }, { finishReason }]
+    .map(candidate => 'data: ' + JSON.stringify({ candidates: [candidate] }) + '\n\n');
+  return new Response(events.join(''), { headers: { 'Content-Type': 'text/event-stream' } });
+}
+
+for (const stream of [false, true]) {
+  const kind = stream ? 'streaming JSON' : 'JSON';
+  const generate = () => stream
+    ? generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, () => {})
+    : generateJSON('test', 'draft', OPTIMIZE_SCHEMA);
+
+  test(kind + ' sends the lowest supported thinking level on each attempt', async t => {
+    const sent = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      const { generationConfig } = await new Request(url, init).json();
+      sent.push([generationConfig.thinkingConfig, generationConfig.maxOutputTokens]);
+      if (sent.length === 1) return Response.json({ error: { code: 404 } }, { status: 404 });
+      return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
+    });
+
+    assert.equal((await generate()).optimized, 'better');
+    assert.deepEqual(sent, [
+      [{ thinkingLevel: 'MINIMAL' }, 8192],
+      [{ thinkingLevel: 'LOW' }, 8192],
+    ]);
+  });
+
+  for (const [text, finish, code, message] of [
+    ['{"optimized":"partial', 'MAX_TOKENS', 'TRUNCATED_RESPONSE', /token limit/],
+    ['', 'MAX_TOKENS', 'TRUNCATED_RESPONSE', /token limit/],
+    ['{"optimized":', 'STOP', 'INVALID_JSON', /invalid or incomplete JSON/],
+    ['', 'STOP', 'EMPTY_RESPONSE', /Empty response/],
+  ]) {
+    test(kind + ' reports ' + code + (text ? ' with content' : ' without content'), async t => {
+      const fetch = t.mock.method(globalThis, 'fetch', async () => geminiResponse(stream, text, finish));
+      await assert.rejects(generate(), { statusCode: 502, code, message, isOperational: true });
+      assert.equal(fetch.mock.callCount(), 1);
+    });
+  }
+}
+
+test('a truncated fallback preserves the token limit override and the specific error', async t => {
+  const limits = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { generationConfig } = await new Request(url, init).json();
+    limits.push(generationConfig.maxOutputTokens);
+    if (limits.length === 1) return Response.json({ error: { code: 404 } }, { status: 404 });
+    return geminiResponse(false, '{}', 'MAX_TOKENS');
+  });
+
+  await assert.rejects(generateJSON('test', 'draft', OPTIMIZE_SCHEMA, { maxTokens: 2048 }),
+    { statusCode: 502, code: 'TRUNCATED_RESPONSE' });
+  assert.deepEqual(limits, [2048, 2048]);
+});

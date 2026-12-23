@@ -138,3 +138,10 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   checks for one request, the exact preview and `STREAM_INTERRUPTED`.
 - `server/package.json` uses Node test discovery so `npm test` covers both
   `tests` and `src`. All 21 existing tests passed, including the repaired mock.
+- `server/src/services/geminiService.js` uses the installed @google/genai 1.49.0
+  enums for Flash-Lite 3.5 (MINIMAL) and Flash 3.8 (LOW). The 8,192-token
+  default leaves room for thinking and structured output. Both JSON paths
+  report the token limit, invalid JSON and empty responses as distinct 502s.
+  `server/src/services/geminiService.test.js` checks serialized SDK requests,
+  fallback, overrides and error handling, including a textless final event.
+  All 32 server tests passed with mocked Gemini responses.
