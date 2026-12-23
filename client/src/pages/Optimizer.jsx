@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import usePromptStore, { latestOptimizedText } from '../store/promptStore';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import usePromptStore, { hasDraft, latestOptimizedText } from '../store/promptStore';
 import useHistoryStore from '../store/historyStore';
 import useAnalyticsStore from '../store/analyticsStore';
 import { optimizePromptStream, reOptimizePromptStream, scorePrompt } from '../api/client';
@@ -17,10 +17,57 @@ export default function Optimizer() {
   const { addEntry } = useHistoryStore();
   const { trackOptimization, trackScore } = useAnalyticsStore();
 
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    function checkKeyboard() {
+      setKeyboardOpen(window.innerHeight - viewport.height > 100);
+    }
+    checkKeyboard();
+    viewport.addEventListener('resize', checkKeyboard);
+    return () => viewport.removeEventListener('resize', checkKeyboard);
+  }, []);
+
+  const [cleared, setCleared] = useState(null);
+  useEffect(() => {
+    if (!cleared) return;
+    const timer = setTimeout(() => setCleared(null), 8000);
+    return () => clearTimeout(timer);
+  }, [cleared]);
+
   const [failure, setFailure] = useState(null);
   const [activeAction, setActiveAction] = useState(null);
+  const [completion, setCompletion] = useState('');
+  const results = useRef(null);
+  const output = useRef(null);
   const activeRequest = useRef(null);
   const busy = store.isLoading || store.isScoring;
+
+  // Scroll once when the action mounts its panel, never on chunks or completion.
+  useLayoutEffect(() => {
+    if (!activeAction) return;
+    setCleared(null);
+    setCompletion('');
+    results.current?.scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [activeAction]);
+
+  useEffect(() => {
+    if (!completion || !store.result || store.scores) return;
+    // Allow the one native scroll to finish even on a fast cached response.
+    const timer = setTimeout(() => {
+      const panel = output.current;
+      const rect = panel?.getBoundingClientRect();
+      const header = document.querySelector('header').getBoundingClientRect();
+      if (panel?.id !== 'tabpanel-output' || rect.top >= window.innerHeight || rect.bottom <= header.bottom) {
+        toast.success(completion, { ariaProps: { role: 'status', 'aria-live': 'off' } });
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [completion, store.result, store.scores]);
 
   useEffect(() => () => {
     const request = activeRequest.current;
@@ -93,7 +140,7 @@ export default function Optimizer() {
         store.clearStreaming();
         store.setLoading(false);
         trackOptimization(mode, preset);
-        toast.success(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
+        setCompletion(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
       },
       onError(error) {
         if (activeRequest.current !== request) return;
@@ -130,6 +177,7 @@ export default function Optimizer() {
       if ((latestOptimizedText(current) || current.prompt) !== text) return;
       store.setScores(scores);
       trackScore(scores.overall);
+      setCompletion(`Scoring complete. Overall score: ${scores.overall} out of 10.`);
     } catch (error) {
       if (activeRequest.current === request) {
         setFailure({ action: 'score', message: error.message || 'Scoring failed. Please try again.' });
@@ -177,7 +225,10 @@ export default function Optimizer() {
       </div>
 
       {/* Action Buttons */}
-      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      <div
+        data-refinable={store.isLoading || !!store.result}
+        className={`optimizer-actions flex flex-wrap items-center gap-2.5 sm:gap-3 ${keyboardOpen ? '' : 'max-sm:sticky bottom-0 z-20'}`}
+      >
         <button
           type="button"
           onClick={() => optimize()}
@@ -245,10 +296,12 @@ export default function Optimizer() {
           </button>
         )}
 
-        {(store.prompt || store.context || store.result || store.scores) && (
+        {(hasDraft(store) || store.result || store.scores || failure) && (
           <button
             type="button"
             onClick={() => {
+              setCleared({ snapshot: store, failure });
+              setCompletion('');
               setFailure(null);
               store.reset();
             }}
@@ -261,11 +314,35 @@ export default function Optimizer() {
             Reset
           </button>
         )}
+
+        {cleared && (
+          <div className="flex items-center gap-2 sm:ml-auto text-sm text-text-secondary">
+            <span role="status">Cleared</span>
+            <button
+              type="button"
+              className="min-h-[44px] px-3 rounded-xl font-semibold text-primary-light hover:bg-surface cursor-pointer"
+              onClick={() => {
+                usePromptStore.setState(cleared.snapshot);
+                setFailure(cleared.failure);
+                setCleared(null);
+              }}
+            >
+              Undo
+            </button>
+          </div>
+        )}
       </div>
+
+      <span role="status" aria-atomic="true" className="sr-only">{completion}</span>
 
       {/* Output Tabs & Content */}
       {(failure || store.result || store.scores || store.isLoading || store.isScoring || store.isStreaming) && (
-        <div className="space-y-4 animate-fade-in min-w-0">
+        <section
+          ref={results}
+          aria-labelledby="results-heading"
+          className={`space-y-4 min-w-0 scroll-mt-18 lg:scroll-mt-4 ${busy ? 'min-h-[calc(100dvh-5rem)] lg:min-h-[calc(100dvh-2rem)]' : ''}`}
+        >
+          <h2 id="results-heading" className="text-lg font-semibold text-text">Results</h2>
           {/* Tab Bar — horizontal scroll on mobile */}
           <div
             role="tablist"
@@ -319,6 +396,7 @@ export default function Optimizer() {
           )}
           {/* Tab Content */}
           <div
+            ref={output}
             role="tabpanel"
             id={`tabpanel-${store.activeTab}`}
             aria-labelledby={`tab-${store.activeTab}`}
@@ -328,7 +406,7 @@ export default function Optimizer() {
             {store.activeTab === 'diff' && <DiffView />}
             {store.activeTab === 'score' && <PromptScoreCard />}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

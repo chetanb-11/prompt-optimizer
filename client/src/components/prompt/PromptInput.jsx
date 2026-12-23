@@ -2,78 +2,35 @@ import toast from 'react-hot-toast';
 import usePromptStore from '../../store/promptStore';
 import { estimateTokens, countWords, countChars } from '../../utils/tokenCounter';
 import { X, Upload, Loader2, AlertTriangle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 const MAX_CHARS = 12000;
 
 export default function PromptInput({ onSubmit }) {
-  const { prompt, setPrompt, context, setContext, isLoading } = usePromptStore();
-  const [showContext, setShowContext] = useState(false);
+  const {
+    prompt, setPrompt, context, setContext, isLoading,
+    showContext, setShowContext, promptWarning, contextWarning,
+  } = usePromptStore();
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [promptWarning, setPromptWarning] = useState(null);
-  const [contextWarning, setContextWarning] = useState(null);
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
-  const lastTruncatedPromptRef = useRef(null);
-  const lastTruncatedContextRef = useRef(null);
 
   const tokens = estimateTokens(prompt);
   const words = countWords(prompt);
   const chars = countChars(prompt);
 
-  useEffect(() => {
-    if (promptWarning && prompt !== lastTruncatedPromptRef.current) {
-      setPromptWarning(null);
-      lastTruncatedPromptRef.current = null;
-    }
-  }, [prompt, promptWarning]);
-
-  useEffect(() => {
-    if (contextWarning && context !== lastTruncatedContextRef.current) {
-      setContextWarning(null);
-      lastTruncatedContextRef.current = null;
-    }
-  }, [context, contextWarning]);
-
   const handlePromptChange = (e) => {
-    const rawValue = e.target.value;
-    if (rawValue.length > MAX_CHARS) {
-      const trimmed = rawValue.slice(0, MAX_CHARS);
-      lastTruncatedPromptRef.current = trimmed;
-      setPrompt(trimmed);
-      setPromptWarning({
-        removed: rawValue.length - MAX_CHARS,
-        originalLength: rawValue.length,
-      });
-    } else {
-      lastTruncatedPromptRef.current = null;
-      setPrompt(rawValue);
-      setPromptWarning(null);
-    }
-  };
-
-  const handleClearPrompt = () => {
-    lastTruncatedPromptRef.current = null;
-    setPromptWarning(null);
-    setPrompt('');
-  };
-
-  const handleContextChange = (e) => {
-    lastTruncatedContextRef.current = null;
-    setContextWarning(null);
-    setContext(e.target.value);
-  };
-
-  const handleClearContext = () => {
-    lastTruncatedContextRef.current = null;
-    setContextWarning(null);
-    setContext('');
+    const value = e.target.value;
+    setPrompt(value.slice(0, MAX_CHARS), value.length > MAX_CHARS
+      ? { removed: value.length - MAX_CHARS, originalLength: value.length }
+      : null);
   };
 
   const processFile = async (file) => {
     if (!file) return;
 
+    const upload = fileInputRef.current;
     setIsParsingFile(true);
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error('Choose a file of 5 MB or less.');
@@ -101,19 +58,11 @@ export default function PromptInput({ onSubmit }) {
         originalLength = text.length;
       }
 
-      const trimmed = text.slice(0, MAX_CHARS);
-      if (originalLength > MAX_CHARS) {
-        lastTruncatedContextRef.current = trimmed;
-        setContextWarning({
-          usedLength: MAX_CHARS,
-          originalLength,
-        });
-      } else {
-        lastTruncatedContextRef.current = null;
-        setContextWarning(null);
-      }
-
-      setContext(trimmed);
+      // A reset unmounts the upload control. Ignore a late file read after that.
+      if (fileInputRef.current !== upload) return;
+      setContext(text.slice(0, MAX_CHARS), originalLength > MAX_CHARS
+        ? { usedLength: MAX_CHARS, originalLength }
+        : null);
       setShowContext(true);
     } catch (err) {
       console.error('File parsing error:', err);
@@ -164,7 +113,7 @@ export default function PromptInput({ onSubmit }) {
           {prompt && !isLoading && (
             <button
               type="button"
-              onClick={handleClearPrompt}
+              onClick={() => setPrompt('')}
               className="absolute top-2.5 right-2.5 min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-lg text-text-muted hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
               title="Clear prompt"
               aria-label="Clear prompt"
@@ -273,7 +222,7 @@ export default function PromptInput({ onSubmit }) {
               {context && !isLoading && (
                 <button
                   type="button"
-                  onClick={handleClearContext}
+                  onClick={() => setContext('')}
                   className="min-h-[40px] sm:min-h-[30px] text-xs px-3 py-1 rounded-lg text-error-light hover:bg-error/10 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Clear
@@ -284,7 +233,7 @@ export default function PromptInput({ onSubmit }) {
           <textarea
             id="context-input"
             value={context}
-            onChange={handleContextChange}
+            onChange={e => setContext(e.target.value)}
             disabled={isLoading}
             aria-describedby={contextWarning ? 'context-truncation-warning' : undefined}
             placeholder="Paste additional context or drop a .txt, .md, .csv, .json, or .pdf file here..."

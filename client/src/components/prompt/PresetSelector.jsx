@@ -12,6 +12,8 @@ const PRESETS = [
 export default function PresetSelector() {
   const { preset, setPreset, isLoading } = usePromptStore();
 
+  const selected = PRESETS.find(p => p.id === preset);
+
   return (
     <div className="space-y-3" role="group" aria-labelledby="preset-heading">
       <p
@@ -34,6 +36,7 @@ export default function PresetSelector() {
               aria-pressed={isActive}
               id={`preset-${p.id}`}
               title={p.desc}
+              aria-describedby={isActive ? 'preset-description' : undefined}
               className={`flex items-center gap-2 min-h-[40px] sm:min-h-[36px] px-3 py-2 rounded-xl text-xs font-medium border transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap ${
                 isActive
                   ? 'bg-accent/10 text-accent-light border-accent/30'
@@ -46,6 +49,11 @@ export default function PresetSelector() {
           );
         })}
       </div>
+      {selected && (
+        <p id="preset-description" className="text-xs text-text-secondary">
+          {selected.desc}
+        </p>
+      )}
     </div>
   );
 }

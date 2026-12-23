@@ -1,16 +1,42 @@
 import { create } from 'zustand';
+import { MODE_LABELS } from '../utils/formatters';
+
+const DRAFT_KEY = 'promptforge_draft';
+const defaults = { prompt: '', context: '', mode: 'clarity', toneStyle: 'formal', preset: null };
+const draftFields = Object.keys(defaults);
+
+export function hasDraft(state) {
+  return draftFields.some(key => state[key] !== defaults[key]);
+}
+
+function readDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DRAFT_KEY));
+    if (!saved) return defaults;
+    const { prompt, context, mode, toneStyle, preset } = saved;
+    return {
+      prompt: typeof prompt === 'string' ? prompt : '',
+      context: typeof context === 'string' ? context : '',
+      mode: typeof mode === 'string' && Object.hasOwn(MODE_LABELS, mode) ? mode : defaults.mode,
+      toneStyle: ['formal', 'technical', 'creative'].includes(toneStyle) ? toneStyle : defaults.toneStyle,
+      preset: ['chatgpt', 'claude', 'gemini', 'api_efficient', 'beginner'].includes(preset) ? preset : null,
+    };
+  } catch {
+    return defaults;
+  }
+}
 
 export function latestOptimizedText({ iterations, result }) {
   return iterations.at(-1)?.optimized ?? result?.optimized;
 }
 
-const usePromptStore = create((set, get) => ({
+const initialDraft = readDraft();
+const usePromptStore = create((set) => ({
   // ── Input State ───────────────────────────────────────
-  prompt: '',
-  mode: 'clarity',
-  toneStyle: 'formal',
-  preset: null,
-  context: '',
+  ...initialDraft,
+  showContext: Boolean(initialDraft.context),
+  promptWarning: null,
+  contextWarning: null,
 
   // ── Output State ──────────────────────────────────────
   result: null,
@@ -23,11 +49,12 @@ const usePromptStore = create((set, get) => ({
   iterations: [], // For multi-iteration optimization
 
   // ── Actions ───────────────────────────────────────────
-  setPrompt: (prompt) => set({ prompt }),
+  setPrompt: (prompt, promptWarning = null) => set({ prompt, promptWarning }),
+  setShowContext: (showContext) => set({ showContext }),
   setMode: (mode) => set({ mode }),
   setToneStyle: (toneStyle) => set({ toneStyle }),
   setPreset: (preset) => set((s) => ({ preset: s.preset === preset ? null : preset })),
-  setContext: (context) => set({ context }),
+  setContext: (context, contextWarning = null) => set({ context, contextWarning }),
   setResult: (result) => set({ result }),
   setScores: (scores) => set({ scores }),
   setLoading: (isLoading) => set({ isLoading }),
@@ -50,6 +77,7 @@ const usePromptStore = create((set, get) => ({
   loadPrompt: (prompt) =>
     set({
       prompt,
+      promptWarning: null,
       result: null,
       scores: null,
       iterations: [],
@@ -59,11 +87,10 @@ const usePromptStore = create((set, get) => ({
   // Reset everything
   reset: () =>
     set({
-      prompt: '',
-      mode: 'clarity',
-      toneStyle: 'formal',
-      preset: null,
-      context: '',
+      ...defaults,
+      showContext: false,
+      promptWarning: null,
+      contextWarning: null,
       result: null,
       scores: null,
       isLoading: false,
@@ -74,5 +101,19 @@ const usePromptStore = create((set, get) => ({
       iterations: [],
     }),
 }));
+
+// Streaming and tab changes must never write results to draft storage.
+usePromptStore.subscribe((state, previous) => {
+  if (!draftFields.some(key => state[key] !== previous[key])) return;
+  try {
+    if (hasDraft(state)) {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(state, draftFields));
+    } else {
+      localStorage.removeItem(DRAFT_KEY);
+    }
+  } catch {
+    // Private browsing, quota limits and blocked storage still allow in-memory edits.
+  }
+});
 
 export default usePromptStore;
