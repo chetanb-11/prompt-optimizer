@@ -231,6 +231,7 @@ export const COMPARISON_PROMPT = `You are a world-class prompt engineer. Your ta
 
 RULES:
 - Apply this rule independently to every variant, including Minimal & Direct.
+- Every variant must keep the requested mode and tone, even when using different structural strategies (for example, keep a formal or technical tone in a conversational variant).
 ${standaloneRule}
 - Each variant must use a DIFFERENT optimization approach/strategy
 - Variants should be meaningfully different, not minor rewording variations

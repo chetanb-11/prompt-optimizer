@@ -10,6 +10,7 @@ import { errorHandler } from '../src/middleware/errorHandler.js';
 import { generateJSON } from '../src/services/geminiService.js';
 import { optimizedTextDecoder } from '../src/services/optimizedTextDecoder.js';
 import { estimateCost, roughTokenCount } from '../src/utils/tokenEstimator.js';
+import { comparePrompts } from '../src/services/compareService.js';
 
 process.env.GEMINI_API_KEY = 'offline-test';
 const models = Object.getPrototypeOf(new GoogleGenAI({ apiKey: 'offline-test' }).models);
@@ -61,6 +62,38 @@ test('compare defaults and clamps whole counts, trims input and quotes user data
     assert.equal(response.status, 200);
     assert.match(requests.at(-1).contents, new RegExp('CREATE ' + expected + ' VARIANTS'));
     assert.equal(JSON.parse(requests.at(-1).contents.split('\n')[1]), 'test """');
+  }
+});
+
+test('compare accepts explicit tones, maps legacy tone to tone_formal, and rejects unknown modes', async t => {
+  const requests = [];
+  t.mock.method(models, 'generateContentInternal', async params => {
+    requests.push(params);
+    return { text: '{"variants":[{"id":"A","optimized":"ok","explanation":"ok","approach":"Structured"}]}' };
+  });
+
+  const invalid = await post(compare, '/', { prompt: 'test', mode: 'casual' });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.data.code, 'VALIDATION_ERROR');
+  await assert.rejects(comparePrompts({ prompt: 'test', mode: 'casual' }), {
+    code: 'INVALID_MODE',
+    statusCode: 400,
+  });
+  assert.equal(requests.length, 0);
+
+  for (const [mode, expectedMode, expectedPhrase] of [
+    ['tone', 'tone_formal', /formal, professional/i],
+    ['tone_formal', 'tone_formal', /formal, professional/i],
+    ['tone_technical', 'tone_technical', /precise technical/i],
+    ['tone_creative', 'tone_creative', /vivid, creative, engaging/i],
+  ]) {
+    const response = await post(compare, '/', { prompt: 'Summarize "Q4\\results"\n`now`\nनमस्ते', mode });
+    assert.equal(response.status, 200);
+    assert.equal(response.data.mode, expectedMode);
+    const systemText = String(requests.at(-1).config?.systemInstruction ?? '');
+    assert.match(systemText, expectedPhrase);
+    assert.match(systemText, /TONE REQUIREMENT: Every single variant must be written strictly/);
+    assert.equal(JSON.parse(requests.at(-1).contents.split('\n')[1]), 'Summarize "Q4\\results"\n`now`\nनमस्ते');
   }
 });
 
