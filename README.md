@@ -87,7 +87,7 @@ All Gemini calls use **structured JSON output** (`responseJsonSchema`) via `@goo
 | Diff Engine | `diff` 9 |
 | PDF Parsing | `pdfjs-dist` 6.5 (client-side) |
 | Testing | Node.js built-in test runner (`node --test`), Playwright (`@playwright/test`) |
-| Backend | Node.js 20+ (ESM), Express 4 |
+| Backend | Node.js 22.13+ (ESM), Express 4 |
 | LLM SDK | `@google/genai` (default `gemini-3.5-flash-lite`, fallback `gemini-3.8-flash`) |
 
 ---
@@ -96,7 +96,7 @@ All Gemini calls use **structured JSON output** (`responseJsonSchema`) via `@goo
 
 ### Prerequisites
 
-- **Node.js 20+** (the server uses `AbortSignal.any`, introduced in Node 20.3)
+- **Node.js 22.13+**
 - **Google Gemini API key** from [Google AI Studio](https://aistudio.google.com/)
 
 ### Installation
