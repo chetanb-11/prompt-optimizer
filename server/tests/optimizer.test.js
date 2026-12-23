@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Script } from 'node:vm';
 import { GoogleGenAI } from '@google/genai';
 import compare from '../src/routes/compare.js';
 import optimize from '../src/routes/optimize.js';
@@ -10,6 +11,7 @@ import { errorHandler } from '../src/middleware/errorHandler.js';
 import { generateJSON } from '../src/services/geminiService.js';
 import { optimizedTextDecoder } from '../src/services/optimizedTextDecoder.js';
 import { estimateCost, roughTokenCount } from '../src/utils/tokenEstimator.js';
+import { comparePrompts } from '../src/services/compareService.js';
 
 process.env.GEMINI_API_KEY = 'offline-test';
 const models = Object.getPrototypeOf(new GoogleGenAI({ apiKey: 'offline-test' }).models);
@@ -62,6 +64,110 @@ test('compare defaults and clamps whole counts, trims input and quotes user data
     assert.match(requests.at(-1).contents, new RegExp('CREATE ' + expected + ' VARIANTS'));
     assert.equal(JSON.parse(requests.at(-1).contents.split('\n')[1]), 'test """');
   }
+});
+
+test('compare accepts explicit tones, maps legacy tone to tone_formal, and rejects unknown modes', async t => {
+  const requests = [];
+  t.mock.method(models, 'generateContentInternal', async params => {
+    requests.push(params);
+    return { text: '{"variants":[{"id":"A","optimized":"ok","explanation":"ok","approach":"Structured"}]}' };
+  });
+
+  const invalid = await post(compare, '/', { prompt: 'test', mode: 'casual' });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.data.code, 'VALIDATION_ERROR');
+  await assert.rejects(comparePrompts({ prompt: 'test', mode: 'casual' }), {
+    code: 'INVALID_MODE',
+    statusCode: 400,
+  });
+  assert.equal(requests.length, 0);
+
+  for (const [mode, expectedMode, expectedPhrase] of [
+    ['tone', 'tone_formal', /formal, professional/i],
+    ['tone_formal', 'tone_formal', /formal, professional/i],
+    ['tone_technical', 'tone_technical', /precise technical/i],
+    ['tone_creative', 'tone_creative', /vivid, creative, engaging/i],
+  ]) {
+    const response = await post(compare, '/', { prompt: 'Summarize "Q4\\results"\n`now`\nनमस्ते', mode });
+    assert.equal(response.status, 200);
+    assert.equal(response.data.mode, expectedMode);
+    const systemText = String(requests.at(-1).config?.systemInstruction ?? '');
+    assert.match(systemText, expectedPhrase);
+    assert.match(systemText, /TONE REQUIREMENT: Every single variant must be written strictly/);
+    assert.equal(JSON.parse(requests.at(-1).contents.split('\n')[1]), 'Summarize "Q4\\results"\n`now`\nनमस्ते');
+  }
+});
+
+test('convert json requests only system and user, preserves original prompt, and omits parameters', async t => {
+  const trickyPrompt = 'Quote "hi" \\ path\nLine 2 with `code` and नमस्ते दुनिया';
+  let sentSchema;
+  t.mock.method(models, 'generateContentInternal', async params => {
+    sentSchema = params.config?.responseJsonSchema;
+    return { text: JSON.stringify({ system: 'You are a concise assistant.', user: 'AI rewrote this!' }) };
+  });
+
+  const response = await post(convert, '/', { prompt: trickyPrompt, format: 'json' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Object.keys(sentSchema.properties).sort(), ['system', 'user']);
+  assert.deepEqual(sentSchema.required, ['system', 'user']);
+
+  const parsed = JSON.parse(response.data.converted);
+  assert.deepEqual(parsed, {
+    system: 'You are a concise assistant.',
+    messages: [{ role: 'user', content: trickyPrompt }],
+  });
+  assert.equal(response.data.converted, JSON.stringify(parsed, null, 2));
+});
+
+test('convert api returns syntactically valid fetch template preserving original prompt', async t => {
+  const trickyPrompt = 'Quote "hi" \\ path\nLine 2 with `code` and नमस्ते दुनिया';
+  let sentSchema;
+  t.mock.method(models, 'generateContentInternal', async params => {
+    sentSchema = params.config?.responseJsonSchema;
+    return { text: JSON.stringify({ system: 'System rule', user: 'Changed by model' }) };
+  });
+
+  const response = await post(convert, '/', { prompt: trickyPrompt, format: 'api' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Object.keys(sentSchema.properties).sort(), ['system', 'user']);
+  assert.deepEqual(sentSchema.required, ['system', 'user']);
+
+  const code = response.data.converted;
+  new Script(code);
+  assert.match(code, /\bfetch\(/);
+  assert.match(code, /process\.env\.GEMINI_API_KEY/);
+  assert.match(code, /YOUR_MODEL_NAME/);
+  assert.match(code, /if \(!response\.ok\)/);
+  assert.ok(code.includes(JSON.stringify(trickyPrompt)));
+  assert.doesNotMatch(code, /temperature|max_tokens|maxOutputTokens/);
+});
+
+test('score computes overall on the server from 30/30/25/15 weights', async t => {
+  let sentSchema;
+  t.mock.method(models, 'generateContentInternal', async params => {
+    sentSchema = params.config?.responseJsonSchema;
+    return {
+      text: JSON.stringify({
+        scores: {
+          clarity: { score: 8, feedback: 'clear' },
+          specificity: { score: 6, feedback: 'specific enough' },
+          completeness: { score: 7, feedback: 'mostly complete' },
+          tokenEfficiency: { score: 9, feedback: 'compact' },
+        },
+        overall: 1.1, // Must be ignored in favor of server calculation.
+        suggestions: ['Add an output example'],
+      }),
+    };
+  });
+  t.mock.method(models, 'countTokens', async () => ({ totalTokens: 12 }));
+
+  const response = await post(score, '/', { prompt: 'Explain "recursion" \\ stack\n`base`\nनमस्ते' });
+  assert.equal(response.status, 200);
+  assert.equal('overall' in sentSchema.properties, false);
+  assert.deepEqual(sentSchema.required, ['scores', 'suggestions']);
+  // (8*30 + 6*30 + 7*25 + 9*15) / 100 = (240 + 180 + 175 + 135) / 100 = 7.3
+  assert.equal(response.data.overall, 7.3);
+  assert.equal(response.data.tokenCount, 12);
 });
 
 test('permanent errors and pre-aborted requests stop immediately', async t => {

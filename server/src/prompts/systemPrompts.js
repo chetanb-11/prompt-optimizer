@@ -61,17 +61,13 @@ export const SCORE_SCHEMA = {
       },
       required: ['clarity', 'specificity', 'completeness', 'tokenEfficiency'],
     },
-    overall: {
-      type: 'number',
-      description: 'Weighted average score (1-10)',
-    },
     suggestions: {
       type: 'array',
       items: { type: 'string' },
       description: 'Actionable improvement suggestions',
     },
   },
-  required: ['scores', 'overall', 'suggestions'],
+  required: ['scores', 'suggestions'],
 };
 
 export const COMPARE_SCHEMA = {
@@ -107,6 +103,21 @@ export const CONVERT_SCHEMA = {
     },
   },
   required: ['converted', 'explanation'],
+};
+
+export const CONVERT_PARTS_SCHEMA = {
+  type: 'object',
+  properties: {
+    system: {
+      type: 'string',
+      description: 'Concise system instruction for the model, without inventing model parameters',
+    },
+    user: {
+      type: 'string',
+      description: 'The user prompt verbatim, kept completely unchanged',
+    },
+  },
+  required: ['system', 'user'],
 };
 
 // ── Optimization Mode System Prompts ───────────────────────
@@ -222,8 +233,7 @@ SCORING RULES:
 - Provide specific, actionable feedback for each dimension
 - Suggestions should be concrete things the user can do to improve
 
-Calculate the overall score as a weighted average using the weights above.
-Provide 3-5 specific, actionable suggestions for improvement.`;
+Provide 3-5 specific, actionable suggestions for improvement. The server calculates the overall weighted score.`;
 
 // ── Comparison System Prompt ───────────────────────────────
 
@@ -231,6 +241,7 @@ export const COMPARISON_PROMPT = `You are a world-class prompt engineer. Your ta
 
 RULES:
 - Apply this rule independently to every variant, including Minimal & Direct.
+- Every variant must keep the requested mode and tone, even when using different structural strategies (for example, keep a formal or technical tone in a conversational variant).
 ${standaloneRule}
 - Each variant must use a DIFFERENT optimization approach/strategy
 - Variants should be meaningfully different, not minor rewording variations
@@ -253,15 +264,12 @@ Generate exactly the number of variants requested.`;
 export const CONVERSION_PROMPTS = {
   json: `You are a prompt format conversion expert.
 
-YOUR TASK: Convert the given prompt into a structured JSON format suitable for use in API calls.
+Return only the structured fields required by the schema:
+- "system": A concise system instruction describing the assistant's role and behavior for this task.
+- "user": The user's prompt copied verbatim without changing wording, punctuation, escaping, newlines, or language.
 
-OUTPUT FORMAT: A valid JSON object with these fields:
-- "system": System instruction (string)
-- "messages": Array of message objects with "role" and "content"
-- "parameters": Suggested model parameters (temperature, max_tokens, etc.)
-
-Make the JSON syntactically valid and properly escaped.
-Wrap the entire JSON in a markdown code block with \`\`\`json syntax.`,
+Do not invent temperature, token limits, model names, or any other parameters.
+Do not wrap anything in markdown code blocks or add commentary.`,
 
   chat: `You are a prompt format conversion expert.
 
@@ -277,16 +285,11 @@ Include a system message that sets up the assistant's behavior.`,
 
   api: `You are a prompt format conversion expert.
 
-YOUR TASK: Convert the given prompt into an API-ready format optimized for programmatic use.
+Return only the structured fields required by the schema:
+- "system": A concise system instruction describing the assistant's role and behavior for this task.
+- "user": The user's prompt copied verbatim without changing wording, punctuation, escaping, newlines, or language.
 
-OUTPUT FORMAT: Production-ready code showing how to use this prompt with an API.
-Include:
-1. The structured prompt object
-2. Recommended API parameters
-3. A code example (JavaScript/Python) showing the API call
-4. Error handling considerations
-
-Make it copy-paste ready for a developer.`,
+Do not generate code, API keys, model names, temperature, token limits, or any other parameters.`,
 };
 
 // ── Chain Step Prompts ─────────────────────────────────────

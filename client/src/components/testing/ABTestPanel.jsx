@@ -12,7 +12,9 @@ const MODES = [
   { id: 'concise', label: 'Concise' },
   { id: 'reasoning', label: MODE_LABELS.reasoning },
   { id: 'system_prompt', label: 'System Prompt' },
-  { id: 'tone', label: 'Tone' },
+  { id: 'tone_formal', label: 'Tone: Formal' },
+  { id: 'tone_technical', label: 'Tone: Technical' },
+  { id: 'tone_creative', label: 'Tone: Creative' },
 ];
 
 const VARIANT_COLORS = [

@@ -10,7 +10,12 @@ router.post(
   validateBody([
     { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
     { field: 'variants', integer: true, type: 'number', required: false },
-    { field: 'mode', type: 'string', required: false, enum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone'] },
+    {
+      field: 'mode',
+      type: 'string',
+      required: false,
+      enum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone', 'tone_formal', 'tone_technical', 'tone_creative'],
+    },
   ]),
   async (req, res, next) => {
     try {

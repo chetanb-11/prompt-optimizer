@@ -1,5 +1,6 @@
 import { generateJSON, countTokens } from './geminiService.js';
 import { SCORING_PROMPT, SCORE_SCHEMA } from '../prompts/systemPrompts.js';
+import { calculateOverallScore } from '../utils/scoreCalculator.js';
 
 /**
  * Score a prompt on clarity, specificity, completeness, and token efficiency.
@@ -9,6 +10,7 @@ export async function scorePrompt(prompt) {
   const userMessage = `PROMPT TO EVALUATE:\n${JSON.stringify(prompt)}`;
 
   const result = await generateJSON(SCORING_PROMPT, userMessage, SCORE_SCHEMA);
+  const overall = calculateOverallScore(result.scores);
 
   // Get token count for additional context
   const tokenCount = await countTokens(prompt);
@@ -16,7 +18,7 @@ export async function scorePrompt(prompt) {
   return {
     prompt,
     scores: result.scores,
-    overall: Math.round(result.overall * 10) / 10,
+    overall,
     suggestions: result.suggestions,
     tokenCount,
     wordCount: prompt.split(/\s+/).filter(Boolean).length,
