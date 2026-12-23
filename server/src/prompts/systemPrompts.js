@@ -61,17 +61,13 @@ export const SCORE_SCHEMA = {
       },
       required: ['clarity', 'specificity', 'completeness', 'tokenEfficiency'],
     },
-    overall: {
-      type: 'number',
-      description: 'Weighted average score (1-10)',
-    },
     suggestions: {
       type: 'array',
       items: { type: 'string' },
       description: 'Actionable improvement suggestions',
     },
   },
-  required: ['scores', 'overall', 'suggestions'],
+  required: ['scores', 'suggestions'],
 };
 
 export const COMPARE_SCHEMA = {
@@ -237,8 +233,7 @@ SCORING RULES:
 - Provide specific, actionable feedback for each dimension
 - Suggestions should be concrete things the user can do to improve
 
-Calculate the overall score as a weighted average using the weights above.
-Provide 3-5 specific, actionable suggestions for improvement.`;
+Provide 3-5 specific, actionable suggestions for improvement. The server calculates the overall weighted score.`;
 
 // ── Comparison System Prompt ───────────────────────────────
 

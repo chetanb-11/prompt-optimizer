@@ -142,6 +142,34 @@ test('convert api returns syntactically valid fetch template preserving original
   assert.doesNotMatch(code, /temperature|max_tokens|maxOutputTokens/);
 });
 
+test('score computes overall on the server from 30/30/25/15 weights', async t => {
+  let sentSchema;
+  t.mock.method(models, 'generateContentInternal', async params => {
+    sentSchema = params.config?.responseJsonSchema;
+    return {
+      text: JSON.stringify({
+        scores: {
+          clarity: { score: 8, feedback: 'clear' },
+          specificity: { score: 6, feedback: 'specific enough' },
+          completeness: { score: 7, feedback: 'mostly complete' },
+          tokenEfficiency: { score: 9, feedback: 'compact' },
+        },
+        overall: 1.1, // Must be ignored in favor of server calculation.
+        suggestions: ['Add an output example'],
+      }),
+    };
+  });
+  t.mock.method(models, 'countTokens', async () => ({ totalTokens: 12 }));
+
+  const response = await post(score, '/', { prompt: 'Explain "recursion" \\ stack\n`base`\nनमस्ते' });
+  assert.equal(response.status, 200);
+  assert.equal('overall' in sentSchema.properties, false);
+  assert.deepEqual(sentSchema.required, ['scores', 'suggestions']);
+  // (8*30 + 6*30 + 7*25 + 9*15) / 100 = (240 + 180 + 175 + 135) / 100 = 7.3
+  assert.equal(response.data.overall, 7.3);
+  assert.equal(response.data.tokenCount, 12);
+});
+
 test('permanent errors and pre-aborted requests stop immediately', async t => {
   let status = 400;
   const call = t.mock.method(models, 'generateContentInternal', async () => { throw Object.assign(Error(), { status }); });
