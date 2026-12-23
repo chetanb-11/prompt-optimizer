@@ -9,7 +9,7 @@ import PresetSelector from '../components/prompt/PresetSelector';
 import OutputPanel from '../components/prompt/OutputPanel';
 import DiffView from '../components/prompt/DiffView';
 import PromptScoreCard from '../components/prompt/PromptScoreCard';
-import { Wand2, Target, RefreshCw, Loader2, RotateCcw } from 'lucide-react';
+import { Wand2, Target, RefreshCw, Loader2, RotateCcw, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function Optimizer() {
@@ -18,6 +18,7 @@ export default function Optimizer() {
   const { trackOptimization, trackScore } = useAnalyticsStore();
 
   const [failure, setFailure] = useState(null);
+  const [activeAction, setActiveAction] = useState(null);
   const activeRequest = useRef(null);
   const busy = store.isLoading || store.isScoring;
 
@@ -42,6 +43,7 @@ export default function Optimizer() {
 
     const request = { startedAt: performance.now() };
     activeRequest.current = request;
+    setActiveAction(refine ? 'refine' : 'optimize');
     setFailure(null);
     store.setLoading(true);
     store.clearStreaming();
@@ -71,6 +73,7 @@ export default function Optimizer() {
       onDone(result) {
         if (activeRequest.current !== request) return;
         activeRequest.current = null;
+        setActiveAction(null);
         if (refine) {
           store.addIteration(result);
         } else {
@@ -95,6 +98,7 @@ export default function Optimizer() {
       onError(error) {
         if (activeRequest.current !== request) return;
         activeRequest.current = null;
+        setActiveAction(null);
         store.clearStreaming();
         store.setLoading(false);
         setFailure({
@@ -115,6 +119,7 @@ export default function Optimizer() {
 
     const request = { startedAt: performance.now() };
     activeRequest.current = request;
+    setActiveAction('score');
     setFailure(null);
     store.setScoring(true);
     store.setActiveTab('score');
@@ -132,6 +137,7 @@ export default function Optimizer() {
     } finally {
       if (activeRequest.current === request) {
         activeRequest.current = null;
+        setActiveAction(null);
         store.setScoring(false);
       }
     }
@@ -143,14 +149,14 @@ export default function Optimizer() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto min-w-0">
       {/* Page Header */}
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-text tracking-tight flex items-center gap-3">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
             <Wand2 className="w-5 h-5 text-white" />
           </div>
-          Prompt Optimizer
+          <span>Prompt Optimizer</span>
         </h1>
         <p className="text-xs sm:text-sm text-text-muted mt-1 ml-0 sm:ml-[52px]">
           Enhance your prompts for maximum LLM effectiveness
@@ -162,58 +168,75 @@ export default function Optimizer() {
 
       {/* Mode & Preset Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 min-w-0">
           <OptimizationModes />
         </div>
-        <div>
+        <div className="min-w-0">
           <PresetSelector />
         </div>
       </div>
 
       {/* Action Buttons */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
         <button
+          type="button"
           onClick={() => optimize()}
           disabled={busy || !store.prompt.trim()}
-          className="px-6 sm:px-8 py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
+          className="flex-1 sm:flex-none min-h-[44px] px-5 sm:px-8 py-2.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer whitespace-nowrap"
           id="optimize-btn"
         >
-          {store.isLoading ? (
+          {store.isLoading && activeAction !== 'refine' ? (
             <>
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
               {store.isStreaming ? 'Streaming...' : 'Optimizing...'}
             </>
           ) : (
             <>
-              <Wand2 className="w-4 h-4" />
+              <Wand2 className="w-4 h-4 flex-shrink-0" />
               Optimize
             </>
           )}
         </button>
 
         <button
+          type="button"
           onClick={handleScore}
           disabled={busy || (!store.prompt.trim() && !store.result)}
-          className="px-5 sm:px-6 py-3 rounded-xl font-semibold text-sm bg-surface border border-border text-text-secondary hover:text-text hover:bg-surface-hover hover:border-border-light disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+          className="flex-1 sm:flex-none min-h-[44px] px-4 sm:px-6 py-2.5 rounded-xl font-semibold text-sm bg-surface border border-border text-text-secondary hover:text-text hover:bg-surface-hover hover:border-border-light disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           id="score-btn"
         >
           {store.isScoring ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <>
+              <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
+              Scoring...
+            </>
           ) : (
-            <Target className="w-4 h-4" />
+            <>
+              <Target className="w-4 h-4 flex-shrink-0" />
+              Score
+            </>
           )}
-          Score
         </button>
 
         {store.result && (
           <button
+            type="button"
             onClick={() => optimize(true)}
             disabled={busy}
-            className="px-5 sm:px-6 py-3 rounded-xl font-semibold text-sm bg-surface border border-accent/20 text-accent-light hover:bg-accent/10 disabled:opacity-40 transition-all flex items-center justify-center gap-2 animate-fade-in cursor-pointer"
+            className="min-h-[44px] px-4 sm:px-6 py-2.5 rounded-xl font-semibold text-sm bg-surface border border-accent/20 text-accent-light hover:bg-accent/10 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 animate-fade-in cursor-pointer whitespace-nowrap"
             id="reoptimize-btn"
           >
-            <RefreshCw className="w-4 h-4" />
-            Re-optimize
+            {store.isLoading && activeAction === 'refine' ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
+                Refining...
+              </>
+            ) : (
+              <>
+                <RefreshCw className="w-4 h-4 flex-shrink-0" />
+                Re-optimize
+              </>
+            )}
             {store.iterations.length > 0 && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent/20 font-mono">
                 v{store.iterations.length + 2}
@@ -224,16 +247,17 @@ export default function Optimizer() {
 
         {(store.prompt || store.context || store.result || store.scores) && (
           <button
+            type="button"
             onClick={() => {
               setFailure(null);
               store.reset();
             }}
             disabled={busy}
-            className="ml-auto px-4 py-3 rounded-xl font-medium text-sm text-text-muted hover:text-text hover:bg-surface border border-transparent hover:border-border disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+            className="sm:ml-auto min-h-[44px] px-4 py-2.5 rounded-xl font-medium text-sm text-text-muted hover:text-text hover:bg-surface border border-transparent hover:border-border disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             id="reset-btn"
             title="Reset prompt and results"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-4 h-4 flex-shrink-0" />
             Reset
           </button>
         )}
@@ -241,43 +265,69 @@ export default function Optimizer() {
 
       {/* Output Tabs & Content */}
       {(failure || store.result || store.scores || store.isLoading || store.isScoring || store.isStreaming) && (
-        <div className="space-y-4 animate-fade-in">
+        <div className="space-y-4 animate-fade-in min-w-0">
           {/* Tab Bar — horizontal scroll on mobile */}
-          <div className="flex items-center gap-1 p-1 bg-surface rounded-xl border border-border w-full sm:w-fit overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Optimization results"
+            className="flex items-center gap-1 p-1 bg-surface rounded-xl border border-border w-full sm:w-fit overflow-x-auto"
+          >
             {[
               { id: 'output', label: 'Output', show: true },
               { id: 'diff', label: 'Diff View', show: !!store.result },
               { id: 'score', label: 'Score', show: true },
             ]
               .filter((t) => t.show)
-              .map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => store.setActiveTab(tab.id)}
-                  className={`px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
-                    store.activeTab === tab.id
-                      ? 'bg-surface-hover text-text shadow-xs font-semibold'
-                      : 'text-text-muted hover:text-text-secondary'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              .map((tab) => {
+                const isActive = store.activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    id={`tab-${tab.id}`}
+                    aria-selected={isActive}
+                    aria-controls={`tabpanel-${tab.id}`}
+                    onClick={() => store.setActiveTab(tab.id)}
+                    className={`flex-1 sm:flex-none min-h-[40px] sm:min-h-[34px] px-4 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                      isActive
+                        ? 'bg-surface-hover text-text shadow-xs font-semibold'
+                        : 'text-text-muted hover:text-text-secondary'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
           </div>
 
           {failure && (
-            <div className="glass-card flex flex-wrap items-center justify-between gap-3 p-4">
-              <p role="alert" className="text-sm text-text">{failure.message}</p>
-              <button type="button" onClick={retry} disabled={busy}
-                className="rounded-lg border border-border px-4 py-2 text-sm font-semibold text-text hover:bg-surface-hover transition-colors cursor-pointer disabled:opacity-40">
+            <div className="rounded-2xl border border-error/30 bg-error/5 flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <AlertCircle className="w-5 h-5 text-error-light flex-shrink-0 mt-0.5" aria-hidden="true" />
+                <p role="alert" className="text-sm text-text break-words">{failure.message}</p>
+              </div>
+              <button
+                type="button"
+                onClick={retry}
+                disabled={busy}
+                className="min-h-[40px] sm:min-h-[36px] rounded-lg border border-error/30 bg-surface px-4 py-2 text-sm font-semibold text-text hover:bg-error/15 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+              >
                 Retry
               </button>
             </div>
           )}
           {/* Tab Content */}
-          {store.activeTab === 'output' && <OutputPanel />}
-          {store.activeTab === 'diff' && <DiffView />}
-          {store.activeTab === 'score' && <PromptScoreCard />}
+          <div
+            role="tabpanel"
+            id={`tabpanel-${store.activeTab}`}
+            aria-labelledby={`tab-${store.activeTab}`}
+            className="min-w-0"
+          >
+            {store.activeTab === 'output' && <OutputPanel />}
+            {store.activeTab === 'diff' && <DiffView />}
+            {store.activeTab === 'score' && <PromptScoreCard />}
+          </div>
         </div>
       )}
     </div>

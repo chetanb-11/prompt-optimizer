@@ -17,18 +17,26 @@ export default function CopyButton({ text, label = 'Copy', className = '' }) {
     }
   };
 
+  const displayTitle = label || 'Copy';
+
   return (
     <button
-      onClick={handleCopy}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        handleCopy();
+      }}
+      disabled={!text}
+      className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap ${
         copied
           ? 'bg-success/20 text-success-light'
           : 'bg-surface-hover text-text-secondary hover:text-text hover:bg-surface-active'
       } ${className}`}
-      title={label}
+      title={displayTitle}
+      aria-label={copied ? 'Copied to clipboard' : displayTitle}
     >
-      {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-      {copied ? 'Copied!' : label}
+      {copied ? <Check className="w-3.5 h-3.5 flex-shrink-0" /> : <Copy className="w-3.5 h-3.5 flex-shrink-0" />}
+      {label ? (copied ? 'Copied!' : label) : (copied ? <span className="sr-only">Copied!</span> : null)}
     </button>
   );
 }

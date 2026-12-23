@@ -56,10 +56,12 @@ function ServerStatus({ compact = false }) {
 
   return (
     <button
+      type="button"
       onClick={ping}
+      aria-live="polite"
       title={`${label} — click to refresh connection`}
-      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface/70 hover:bg-surface border border-border/80 hover:border-border transition-all duration-200 backdrop-blur-md shadow-xs cursor-pointer select-none group ${
-        compact ? 'text-[11px]' : 'text-xs'
+      className={`inline-flex items-center gap-2 px-3 rounded-full bg-surface/70 hover:bg-surface border border-border/80 hover:border-border transition-all duration-200 backdrop-blur-md shadow-xs cursor-pointer select-none group whitespace-nowrap flex-shrink-0 ${
+        compact ? 'text-[11px] min-h-[40px] max-w-[152px]' : 'text-xs min-h-[34px]'
       }`}
     >
       <span className="relative flex h-2 w-2 flex-shrink-0">
@@ -70,7 +72,7 @@ function ServerStatus({ compact = false }) {
         )}
         <span className={`relative inline-flex rounded-full h-2 w-2 ${dotColor}`} />
       </span>
-      <span className="font-medium text-text-muted group-hover:text-text-secondary tracking-tight transition-colors">
+      <span className="font-medium text-text-muted group-hover:text-text-secondary tracking-tight transition-colors truncate">
         {label}
       </span>
     </button>
@@ -87,23 +89,49 @@ export default function Layout({ children }) {
     setMobileOpen(false);
   }, [location.pathname]);
 
+  // Close mobile sidebar on Escape and lock background scrolling while open
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileOpen]);
+
   return (
     <div className="min-h-screen bg-bg relative">
+      {/* Skip link for keyboard navigation */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-primary focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Mobile Top Navigation Bar */}
-      <header className="lg:hidden sticky top-0 z-30 h-14 bg-bg-secondary/90 backdrop-blur-md border-b border-border flex items-center justify-between px-4">
-        <div className="flex items-center gap-3">
+      <header className="lg:hidden sticky top-0 z-30 min-h-14 py-1.5 bg-bg-secondary/90 backdrop-blur-md border-b border-border flex items-center justify-between gap-2 px-3 sm:px-4">
+        <div className="flex items-center gap-2 min-w-0">
           <button
+            type="button"
             onClick={() => setMobileOpen(true)}
-            className="p-1.5 rounded-lg text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer flex-shrink-0"
             aria-label="Open navigation menu"
+            aria-expanded={mobileOpen}
+            aria-controls="app-sidebar"
           >
             <Menu className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0 shadow-xs">
               <Zap className="w-4 h-4 text-white" />
             </div>
-            <span className="font-bold text-sm text-text tracking-tight">PromptForge</span>
+            <span className="font-bold text-sm text-text tracking-tight truncate">PromptForge</span>
           </div>
         </div>
 
@@ -130,7 +158,9 @@ export default function Layout({ children }) {
 
       {/* Main Content — offset by sidebar width on desktop, full width on mobile */}
       <main
-        className={`min-h-screen transition-all duration-300 ml-0 ${
+        id="main-content"
+        tabIndex={-1}
+        className={`min-h-screen min-w-0 transition-all duration-300 ml-0 focus:outline-none ${
           collapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]'
         }`}
       >
@@ -138,7 +168,7 @@ export default function Layout({ children }) {
         <div className="hidden lg:flex justify-end max-w-7xl mx-auto px-6 lg:px-8 pt-4 pb-0">
           <ServerStatus />
         </div>
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:pt-2">
+        <div className="max-w-7xl min-w-0 mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:pt-2">
           {children}
         </div>
       </main>

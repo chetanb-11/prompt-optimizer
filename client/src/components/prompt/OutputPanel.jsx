@@ -30,24 +30,24 @@ export default function OutputPanel() {
   const estimatedCost = latest?.estimatedCost ?? result.estimatedCost;
 
   return (
-    <div className="space-y-4 animate-fade-in">
+    <div className="space-y-4 animate-fade-in min-w-0">
       {streaming && <StreamingPreview text={streamingText} />}
       {/* Optimized Prompt Card */}
-      <div className="glass-card p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-text flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-gradient-to-r from-primary to-accent" />
-            Optimized Prompt
+      <div className="glass-card p-4 sm:p-5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-semibold text-text flex items-center gap-2 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-gradient-to-r from-primary to-accent flex-shrink-0" />
+            <span>Optimized Prompt</span>
             {iterations.length > 0 && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium flex-shrink-0">
                 v{iterations.length + 1}
               </span>
             )}
           </h3>
           <CopyButton text={latestOptimized} label="Copy" />
         </div>
-        <div className="bg-surface rounded-xl p-4 border border-border">
-          <pre className="whitespace-pre-wrap text-sm text-text leading-relaxed font-mono">
+        <div className="bg-surface rounded-xl p-3.5 sm:p-4 border border-border min-w-0">
+          <pre className="whitespace-pre-wrap break-words overflow-x-auto text-sm text-text leading-relaxed font-mono">
             {latestOptimized}
           </pre>
         </div>
@@ -58,57 +58,57 @@ export default function OutputPanel() {
               loadPrompt(latestOptimized);
               toast.success('Loaded as new input');
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer whitespace-nowrap"
           >
-            <ArrowUpLeft className="w-3.5 h-3.5" />
+            <ArrowUpLeft className="w-3.5 h-3.5 flex-shrink-0" />
             Use as Input
           </button>
           <button
             type="button"
             onClick={() => navigate('/testing', { state: { prompt: latestOptimized, tab: 'ab' } })}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FlaskConical className="w-3.5 h-3.5" />
+            <FlaskConical className="w-3.5 h-3.5 flex-shrink-0" />
             A/B Test
           </button>
           <button
             type="button"
             onClick={() => navigate('/testing', { state: { prompt: latestOptimized, tab: 'converter' } })}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer whitespace-nowrap"
           >
-            <ArrowRightLeft className="w-3.5 h-3.5" />
+            <ArrowRightLeft className="w-3.5 h-3.5 flex-shrink-0" />
             Convert
           </button>
           <button
             type="button"
             onClick={() => navigate('/chain', { state: { prompt: latestOptimized } })}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer whitespace-nowrap"
           >
-            <GitBranch className="w-3.5 h-3.5" />
+            <GitBranch className="w-3.5 h-3.5 flex-shrink-0" />
             Chain
           </button>
         </div>
       </div>
 
       {/* Explanation Card */}
-      <div className="glass-card p-5">
+      <div className="glass-card p-4 sm:p-5 min-w-0">
         <h3 className="text-sm font-semibold text-text mb-2 flex items-center gap-2">
-          <Lightbulb className="w-4 h-4 text-amber-400" />
+          <Lightbulb className="w-4 h-4 text-amber-400 flex-shrink-0" />
           What Changed
         </h3>
-        <p className="text-sm text-text-secondary leading-relaxed">{latestExplanation}</p>
+        <p className="text-sm text-text-secondary leading-relaxed break-words">{latestExplanation}</p>
       </div>
 
       {/* Token & Cost Info */}
       {tokenCount && (
-        <div className="glass-card p-4">
+        <div className="glass-card p-4 min-w-0">
           <div className="flex items-center gap-2 mb-2">
-            <Coins className="w-4 h-4 text-emerald-400" />
+            <Coins className="w-4 h-4 text-emerald-400 flex-shrink-0" />
             <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
               Token Analysis
             </h3>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             <Stat label={latest ? 'Previous' : 'Original'} value={tokenCount.original} unit="tokens" />
             <Stat label="Optimized" value={tokenCount.optimized} unit="tokens" />
             <Stat
@@ -128,21 +128,21 @@ export default function OutputPanel() {
 
       {/* Iteration History */}
       {iterations.length > 0 && (
-        <div className="glass-card p-4">
-          <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-3 flex items-center gap-2">
-            <RefreshCw className="w-3.5 h-3.5" />
+        <div className="glass-card p-4 min-w-0">
+          <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-2 flex items-center gap-2">
+            <RefreshCw className="w-3.5 h-3.5 flex-shrink-0" />
             Iteration History
           </h3>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {iterations.map((iter, idx) => (
               <details key={idx} className="group">
-                <summary className="flex items-center gap-2 cursor-pointer text-xs text-text-secondary hover:text-text transition-colors py-1">
-                  <span className="px-1.5 py-0.5 rounded bg-surface-hover text-text-muted font-mono">
+                <summary className="flex items-center gap-2 min-h-[40px] px-2 -mx-2 rounded-lg cursor-pointer text-xs text-text-secondary hover:text-text hover:bg-surface-hover/50 transition-colors py-2">
+                  <span className="px-1.5 py-0.5 rounded bg-surface-hover text-text-muted font-mono flex-shrink-0">
                     v{idx + 2}
                   </span>
                   <span className="truncate">{iter.explanation}</span>
                 </summary>
-                <pre className="mt-2 p-3 bg-surface rounded-lg text-xs text-text-secondary font-mono whitespace-pre-wrap border border-border">
+                <pre className="mt-1.5 p-3 bg-surface rounded-lg text-xs text-text-secondary font-mono whitespace-pre-wrap break-words overflow-x-auto border border-border">
                   {iter.optimized}
                 </pre>
               </details>
@@ -156,34 +156,40 @@ export default function OutputPanel() {
 
 function StreamingPreview({ text }) {
   return (
-    <div className="glass-card p-6 space-y-4 animate-fade-in">
+    <div
+      role="status"
+      aria-live="polite"
+      className="glass-card p-4 sm:p-6 space-y-4 animate-fade-in min-w-0"
+    >
       <div className="flex items-center justify-between gap-3 mb-2">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="pulse-dot" />
-          <p className="text-sm text-text-secondary flex items-center gap-2 truncate">
+          <div className="pulse-dot flex-shrink-0" />
+          <p className="text-sm text-text-secondary flex items-center gap-2 min-w-0">
             <Zap className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-            {text
-              ? 'Streaming response from Gemini AI...'
-              : 'Connecting to Gemini AI...'}
+            <span className="truncate">
+              {text
+                ? 'Streaming response from Gemini AI...'
+                : 'Connecting to Gemini AI...'}
+            </span>
           </p>
         </div>
       </div>
 
       {text ? (
-        <div className="bg-surface rounded-xl p-4 border border-border">
-          <pre className="whitespace-pre-wrap text-sm text-text leading-relaxed font-mono">
+        <div className="bg-surface rounded-xl p-3.5 sm:p-4 border border-border min-w-0">
+          <pre className="whitespace-pre-wrap break-words overflow-x-auto text-sm text-text leading-relaxed font-mono">
             {text}
             <span className="streaming-cursor" />
           </pre>
         </div>
       ) : (
-        <>
+        <div aria-hidden="true" className="space-y-3">
           <div className="skeleton h-4 w-full" />
           <div className="skeleton h-4 w-5/6" />
           <div className="skeleton h-4 w-4/6" />
           <div className="skeleton h-4 w-full mt-4" />
           <div className="skeleton h-4 w-3/4" />
-        </>
+        </div>
       )}
     </div>
   );
@@ -191,9 +197,9 @@ function StreamingPreview({ text }) {
 
 function Stat({ label, value, unit, color = 'text-text' }) {
   return (
-    <div className="bg-surface rounded-lg p-2.5 border border-border">
-      <p className="text-[10px] text-text-muted uppercase tracking-wide">{label}</p>
-      <p className={`text-sm font-semibold ${color} animate-count`}>
+    <div className="bg-surface rounded-lg p-2.5 border border-border min-w-0">
+      <p className="text-[10px] text-text-muted uppercase tracking-wide truncate">{label}</p>
+      <p className={`text-sm font-semibold ${color} animate-count break-words`}>
         {value} {unit && <span className="text-[10px] text-text-muted font-normal">{unit}</span>}
       </p>
     </div>
