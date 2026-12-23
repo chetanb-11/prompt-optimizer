@@ -174,3 +174,9 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   so the existing layout shows a recovery link instead of an empty page.
   The new Playwright case in `client/tests/workflows.spec.js` verified a
   nested unknown URL and followed the link back to the Optimizer input.
+- `client/src/components/history/HistoryList.jsx` gives tag removal buttons
+  a 44px square on touch screens. Long labels truncate inside the tag and
+  filter, leaving the button visible. `client/tests/workflows.spec.js`
+  measures the targets and checks removal at 320px. Chromium reported
+  44px squares at 320px, 390px and 768px and 20px squares with a fine
+  pointer at 1280px. The main content fit at every width.

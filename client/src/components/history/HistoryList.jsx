@@ -104,8 +104,9 @@ export default function HistoryList() {
                 key={tag}
                 type="button"
                 aria-pressed={filterTag === tag}
+                title={tag}
                 onClick={() => setFilterTag(tag)}
-                className={`min-h-[36px] sm:min-h-[30px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                className={`max-w-full truncate min-h-[36px] sm:min-h-[30px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                   filterTag === tag
                     ? 'bg-primary/20 text-primary-light border-primary/30'
                     : 'bg-surface text-text-muted border-border hover:text-text-secondary'
@@ -219,14 +220,14 @@ export default function HistoryList() {
                     {entry.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-surface-hover text-[11px] sm:text-[10px] text-text-muted"
+                        className="inline-flex max-w-full items-center gap-1 pl-2 sm:pointer-fine:pr-1 sm:pointer-fine:py-0.5 rounded-md bg-surface-hover text-[11px] sm:text-[10px] text-text-muted"
                       >
-                        #{tag}
+                        <span className="truncate" title={tag}>#{tag}</span>
                         <button
                           type="button"
                           onClick={() => removeTag(entry.id, tag)}
                           aria-label={`Remove tag ${tag}`}
-                          className="min-w-[24px] min-h-[24px] sm:min-w-[20px] sm:min-h-[20px] inline-flex items-center justify-center rounded hover:text-error-light hover:bg-error/10 transition-colors cursor-pointer"
+                          className="size-[44px] shrink-0 sm:pointer-fine:size-[20px] inline-flex items-center justify-center rounded hover:text-error-light hover:bg-error/10 transition-colors cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>

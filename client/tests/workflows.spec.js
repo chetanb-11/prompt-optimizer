@@ -44,6 +44,32 @@ test('history actions are visible and usable on a touch screen', async ({ page }
   await expect(favorite).toHaveCount(0);
 });
 
+test('history tag removal stays tappable on narrow screens with long tags', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const tags = ['keep', 'remove', 'long-tag-'.repeat(12)];
+  await page.addInitScript(tags => {
+    localStorage.setItem('promptforge_history', JSON.stringify([{
+      id: 'tagged', original: 'Original', optimized: 'Refined', mode: 'clarity',
+      tags, timestamp: '2026-01-01T00:00:00Z',
+    }]));
+  }, tags);
+  await page.goto('/history');
+  const buttons = page.getByRole('button', { name: /^Remove tag / });
+  await expect(buttons).toHaveCount(tags.length);
+  for (const button of await buttons.all()) {
+    const box = await button.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(40);
+    expect(box.height).toBeGreaterThanOrEqual(40);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+  }
+  const main = page.getByRole('main');
+  expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Remove tag remove' }).tap();
+  await expect(buttons).toHaveCount(2);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('promptforge_history'))[0].tags))
+    .toEqual([tags[0], tags[2]]);
+});
+
 test('history favorites filter, inline expand, and two-step clear confirmation work', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('promptforge_history', JSON.stringify([
