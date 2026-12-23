@@ -7,6 +7,7 @@ import Templates from './pages/Templates';
 import ChainBuilderPage from './pages/ChainBuilderPage';
 import ABTesting from './pages/ABTesting';
 import Analytics from './pages/Analytics';
+import NotFound from './pages/NotFound';
 
 export default function App() {
   useEffect(() => {
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/chain" element={<ChainBuilderPage />} />
         <Route path="/testing" element={<ABTesting />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </Layout>
   );

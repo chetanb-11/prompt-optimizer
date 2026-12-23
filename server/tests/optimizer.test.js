@@ -86,8 +86,8 @@ test('transient errors back off before falling back after three primary attempts
     return {text:'{"ok":true}'};
   });
   assert.deepEqual(await generateJSON('system','prompt',{}), {ok:true});
-  assert.deepEqual(attempts, ['gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']);
-  assert.equal(thinkingBudgets[0], 0);
+  assert.deepEqual(attempts, ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+  assert.equal(thinkingBudgets[0], undefined);
   assert.ok(times[1] - times[0] >= 350);
 });
 
@@ -102,4 +102,20 @@ test('rough token and model cost estimates', () => {
   assert.equal(roughTokenCount(''), 0);
   assert.equal(roughTokenCount('12345'), 2);
   assert.equal(estimateCost(1000000,1000000,'gemini-2.5-flash').totalCost, '$2.800000');
+  assert.equal(estimateCost(1000000,1000000).model, 'gemini-3.5-flash-lite');
+  assert.equal(estimateCost(1000000,1000000).totalCost, '$2.800000');
+});
+
+test('Flash 3.8 pricing changes at the start of 2027 UTC without a restart', t => {
+  const model = 'gemini-3.8-flash';
+  const estimate = () => estimateCost(1_000_000, 1_000_000, model);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T23:59:59.999Z') });
+  assert.deepEqual(estimate(), {
+    model, inputCost: '$0.750000', outputCost: '$3.750000', totalCost: '$4.500000',
+  });
+  t.mock.timers.tick(1);
+  assert.deepEqual(estimate(), {
+    model, inputCost: '$1.500000', outputCost: '$7.500000', totalCost: '$9.000000',
+  });
+  assert.equal(estimateCost(1_000_000, 1_000_000).totalCost, '$2.800000');
 });

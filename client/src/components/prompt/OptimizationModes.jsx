@@ -64,10 +64,13 @@ export default function OptimizationModes() {
   const { mode, setMode, toneStyle, setToneStyle, isLoading } = usePromptStore();
 
   return (
-    <div className="space-y-3">
-      <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+    <div className="space-y-3" role="group" aria-labelledby="optimization-mode-heading">
+      <p
+        id="optimization-mode-heading"
+        className="text-xs font-semibold text-text-secondary uppercase tracking-wider"
+      >
         Optimization Mode
-      </label>
+      </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
         {MODES.map((m) => {
@@ -76,30 +79,32 @@ export default function OptimizationModes() {
           return (
             <button
               key={m.id}
+              type="button"
               onClick={() => setMode(m.id)}
               disabled={isLoading}
+              aria-pressed={isActive}
               id={`mode-${m.id}`}
-              className={`relative flex flex-col items-start gap-1.5 p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+              className={`relative flex flex-col items-start gap-1.5 min-h-[44px] p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed last:col-span-2 sm:last:col-span-1 min-w-0 ${
                 isActive
                   ? `${m.activeBg} ${m.activeText} ${m.activeBorder}`
                   : 'bg-surface border-border text-text-secondary hover:bg-surface-hover hover:border-border-light'
               }`}
             >
               <div
-                className={`p-1.5 rounded-lg ${
+                className={`p-1.5 rounded-lg flex-shrink-0 ${
                   isActive ? `bg-gradient-to-br ${m.color} text-white` : 'bg-surface-hover'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className={`text-xs font-semibold ${isActive ? m.activeText : 'text-text'}`}>
                   {m.label}
                 </p>
                 <p className="text-[10px] text-text-muted leading-tight mt-0.5">{m.description}</p>
               </div>
               {isActive && (
-                <div className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-gradient-to-r ${m.color}`} />
+                <div className={`absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-gradient-to-r ${m.color}`} />
               )}
             </button>
           );
@@ -108,14 +113,16 @@ export default function OptimizationModes() {
 
       {/* Tone Style Selector (only when tone mode is active) */}
       {mode === 'tone' && (
-        <div className="flex items-center gap-2 animate-fade-in">
+        <div className="flex flex-wrap items-center gap-2 animate-fade-in" role="group" aria-label="Tone style">
           <span className="text-xs text-text-muted">Style:</span>
           {TONE_OPTIONS.map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => setToneStyle(t.id)}
               disabled={isLoading}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+              aria-pressed={toneStyle === t.id}
+              className={`min-h-[40px] sm:min-h-[34px] px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 toneStyle === t.id
                   ? 'bg-pink-500/20 text-pink-300 border border-pink-500/30'
                   : 'bg-surface text-text-secondary hover:bg-surface-hover border border-transparent'

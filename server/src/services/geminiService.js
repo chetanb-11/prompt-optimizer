@@ -1,7 +1,7 @@
 import { generateWithRetry, countWithDeadline } from './geminiRequests.js';
 import { requestSignal } from '../middleware/requestDiagnostics.js';
 import { optimizedTextDecoder } from './optimizedTextDecoder.js';
-import { GoogleGenAI } from '@google/genai';
+import { FinishReason, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { AppError } from '../middleware/errorHandler.js';
 import dotenv from 'dotenv';
 
@@ -15,7 +15,7 @@ function getClient() {
   }
   return ai ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 }
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+export const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 function logGeminiTiming(startedAt, firstTokenAt, inputChars) {
   const now = performance.now();
@@ -31,6 +31,11 @@ function combineSignals(a, b) {
 }
 
 function getThinkingConfig(model) {
+  // Gemini 3 uses levels rather than the legacy token budget.
+  switch (model.split('/').at(-1)) {
+    case 'gemini-3.5-flash-lite': return { thinkingLevel: ThinkingLevel.MINIMAL };
+    case 'gemini-3.8-flash': return { thinkingLevel: ThinkingLevel.LOW };
+  }
   const envBudget = process.env.GEMINI_THINKING_BUDGET;
   if (envBudget !== undefined && envBudget !== '') {
     const parsed = Number.parseInt(envBudget, 10);
@@ -44,15 +49,41 @@ function getThinkingConfig(model) {
   return undefined;
 }
 
+function generationConfig(model, options) {
+  const thinkingConfig = getThinkingConfig(model);
+  const geminiMajor = Number(model.match(/(?:^|\/)gemini-(\d+)\b/i)?.[1] ?? 0);
+  return {
+    ...(thinkingConfig ? { thinkingConfig } : {}),
+    // Gemini 3 and later use the model's own sampling defaults.
+    ...(geminiMajor < 3 ? { temperature: options.temperature ?? 0.4 } : {}),
+    // Thinking and the visible response share the output limit.
+    maxOutputTokens: options.maxTokens ?? 8192,
+  };
+}
+
+function parseJSONResponse(text, finishReason) {
+  if (finishReason === FinishReason.MAX_TOKENS) {
+    throw new AppError('Gemini reached the output token limit. Try a shorter prompt.', 502, 'TRUNCATED_RESPONSE');
+  }
+  if (!text?.trim()) {
+    throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AppError('Gemini returned invalid or incomplete JSON. Please try again.', 502, 'INVALID_JSON');
+  }
+}
+
 /**
  * Generate a JSON-structured response from Gemini.
- * Uses structured output (responseJsonSchema) to guarantee parseable JSON.
  *
  * @param {string} systemPrompt - System instruction for the model
  * @param {string} userPrompt - User's input text
  * @param {object} schema - JSON schema for structured output
  * @param {object} [options] - Optional config overrides
- * @returns {Promise<object>} Parsed JSON response
+ * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
+ * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
 export async function generateJSON(systemPrompt, userPrompt, schema, options = {}) {
   const startedAt = performance.now();
@@ -60,7 +91,6 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
   try {
     const response = await generateWithRetry(
       async (model, signal) => {
-        const thinkingConfig = getThinkingConfig(model);
         const res = await getClient().models.generateContent({
           model,
           contents: userPrompt,
@@ -69,18 +99,12 @@ export async function generateJSON(systemPrompt, userPrompt, schema, options = {
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseJsonSchema: schema,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            temperature: options.temperature ?? 0.4,
-            maxOutputTokens: options.maxTokens ?? 1024,
+            ...generationConfig(model, options),
           },
         });
 
-        const text = res.text;
-        if (!text) {
-          throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
-        }
-
-        return JSON.parse(text);
+        const data = parseJSONResponse(res.text, res.candidates?.[0]?.finishReason);
+        return options.includeModel ? { data, model } : data;
       },
       options.model || MODEL,
       combineSignals(requestSignal(), options.signal)
@@ -101,16 +125,13 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
   try {
     const response = await generateWithRetry(
       async (model, signal) => {
-        const thinkingConfig = getThinkingConfig(model);
         const res = await getClient().models.generateContent({
           model,
           contents: userPrompt,
           config: {
             abortSignal: signal,
             systemInstruction: systemPrompt,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            temperature: options.temperature ?? 0.4,
-            maxOutputTokens: options.maxTokens ?? 1024,
+            ...generationConfig(model, options),
           },
         });
 
@@ -135,7 +156,9 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
  * @param {object} schema - JSON schema for structured output
  * @param {Function} onChunk - Callback receiving each text chunk as it arrives
  * @param {object} [options] - Optional config overrides
- * @returns {Promise<object>} Parsed JSON response (after streaming completes)
+ * @param {Function} [options.onReset] - Clear previously sent text before retry or fallback
+ * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
+ * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
 export async function generateJSONStream(systemPrompt, userPrompt, schema, onChunk, options = {}) {
   const startedAt = performance.now();
@@ -143,8 +166,7 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
   let firstTokenAt;
   try {
     const response = await generateWithRetry(
-      async (model, signal) => {
-        const thinkingConfig = getThinkingConfig(model);
+      async (model, signal, onStreamChunk) => {
         const stream = await getClient().models.generateContentStream({
           model,
           contents: userPrompt,
@@ -153,44 +175,31 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
             systemInstruction: systemPrompt,
             responseMimeType: 'application/json',
             responseJsonSchema: schema,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            temperature: options.temperature ?? 0.4,
-            maxOutputTokens: options.maxTokens ?? 1024,
+            ...generationConfig(model, options),
           },
         });
 
         let fullText = '';
+        let finishReason;
         const decode = optimizedTextDecoder();
 
-        try {
-          for await (const chunk of stream) {
-            signal?.throwIfAborted();
-            const text = chunk.text || '';
-            if (text) {
-              if (!firstTokenAt) firstTokenAt = performance.now();
-              fullText += text;
-              const delta = decode(text);
-              if (delta) {
-                onChunk(delta);
-                signal?.throwIfAborted();
-              }
-            }
-          }
-        } catch (error) {
-          signal?.throwIfAborted();
-          if (!fullText) throw error;
-          throw new AppError('Stream interrupted. Please try again.', 502, 'STREAM_INTERRUPTED');
+        for await (const chunk of stream) {
+          signal.throwIfAborted();
+          finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
+          const text = chunk.text || '';
+          if (text && !firstTokenAt) firstTokenAt = performance.now();
+          fullText += text;
+          onStreamChunk(decode(text));
+          signal.throwIfAborted();
         }
 
-        signal?.throwIfAborted();
-        if (!fullText) {
-          throw new AppError('Empty response from AI model.', 502, 'EMPTY_RESPONSE');
-        }
-
-        return JSON.parse(fullText);
+        signal.throwIfAborted();
+        const data = parseJSONResponse(fullText, finishReason);
+        return options.includeModel ? { data, model } : data;
       },
       options.model || MODEL,
-      combineSignals(requestSignal(), options.signal)
+      combineSignals(requestSignal(), options.signal),
+      { onChunk, onReset: options.onReset }
     );
 
     return response;
@@ -202,6 +211,6 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
 /**
  * Count tokens for a given text using the Gemini API with a bounded deadline.
  */
-export function countTokens(text, signal) {
-  return countWithDeadline(getClient().models, MODEL, text, combineSignals(requestSignal(), signal));
+export function countTokens(text, signal, model = MODEL) {
+  return countWithDeadline(getClient().models, model, text, combineSignals(requestSignal(), signal));
 }

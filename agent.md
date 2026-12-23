@@ -129,3 +129,69 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
 - `client/src/store/historyStore.js`: Added `durationMs` field to history entries in `addEntry` (defaults to `null` if omitted).
 - `client/src/components/history/HistoryList.jsx`: Displayed `(entry.durationMs / 1000).toFixed(2)s` badge in each history item's header when `durationMs` is present.
 - Verification: `npm --prefix client run build` succeeded (`vite build` in `19.74s`).
+
+## Gemini upgrade fixes
+
+- `server/src/services/geminiService.test.js` now supplies an unfinished root
+  `optimized` string. Reproduced the failure first and confirmed the decoder
+  emitted nothing for plain text. The focused test passed with the original
+  checks for one request, the exact preview and `STREAM_INTERRUPTED`.
+- `server/package.json` uses Node test discovery so `npm test` covers both
+  `tests` and `src`. All 21 existing tests passed, including the repaired mock.
+- `server/src/services/geminiService.js` uses the installed @google/genai 1.49.0
+  enums for Flash-Lite 3.5 (MINIMAL) and Flash 3.8 (LOW). The 8,192-token
+  default leaves room for thinking and structured output. Both JSON paths
+  report the token limit, invalid JSON and empty responses as distinct 502s.
+  `server/src/services/geminiService.test.js` checks serialized SDK requests,
+  fallback, overrides and error handling, including a textless final event.
+  All 32 server tests passed with mocked Gemini responses.
+- `server/src/services/geminiService.js` can return the successful attempt's
+  model separately from the parsed response. `server/src/services/optimizeService.js`
+  uses it for both token counts and pricing. The primary input count still
+  runs concurrently, and only a fallback needs a fresh input count. The cache
+  distinguishes requested models and preserves the answering model's estimate.
+  `server/src/services/geminiService.test.js` covers primary and fallback costs
+  for optimization and streaming refinement, including cache hits. 36/36 passed.
+- `server/src/utils/tokenEstimator.js` and `client/src/utils/costEstimator.js`
+  switch Flash 3.8 from $0.75/$3.75 to $1.50/$7.50 per million tokens at
+  2027-01-01 00:00 UTC. Client labels read the same rates as estimates.
+  `server/tests/optimizer.test.js` and `client/src/utils/costEstimator.test.js`
+  exercise the millisecond before the change and the boundary in one process.
+  37 server and 6 client unit tests passed.
+- Ran `npm audit fix` without force in both projects. The updates to
+  `server/package-lock.json` and `client/package-lock.json` reduced the
+  audit counts from 1 to 0 and 15 to 2, respectively. The remaining low
+  (`diff`) and high (`pdfjs-dist`) advisories require major upgrades.
+  After clean installs, 37 server tests, 6 client unit tests and 4 Playwright
+  tests passed. Chromium 158 was supplied separately after the bundled
+  browser download returned 403. Vite 6.4.6 built with a chunk-size warning.
+
+## Gemini release integration
+
+- Merged `ui/polish` and `codex/security-updates` into the release branch
+  based on `codex/stream-timeout`. Both clean installs succeeded.
+- `client/src/App.jsx` routes unmatched paths to `client/src/pages/NotFound.jsx`
+  so the existing layout shows a recovery link instead of an empty page.
+  The new Playwright case in `client/tests/workflows.spec.js` verified a
+  nested unknown URL and followed the link back to the Optimizer input.
+- `client/src/components/history/HistoryList.jsx` gives tag removal buttons
+  a 44px square on touch screens. Long labels truncate inside the tag and
+  filter, leaving the button visible. `client/tests/workflows.spec.js`
+  measures the targets and checks removal at 320px. Chromium reported
+  44px squares at 320px, 390px and 768px and 20px squares with a fine
+  pointer at 1280px. The main content fit at every width.
+- `server/src/middleware/requestDiagnostics.js` exposes the original 55s
+  request deadline. `server/src/services/geminiRequests.js` limits the
+  non-streaming primary and its retries to the first 34s when a different
+  fallback is available. This reserves 20s for generation and 1s for token
+  counts. `server/src/services/geminiService.test.js` reproduced a hung
+  primary, then verified a 20s fallback completed at 54s with 3s of setup.
+  A second test verified that a 503 at 33.9s skips backoff.
+- `server/src/services/geminiService.js` uses default sampling for versioned
+  Gemini 3 and later models. `server/src/services/geminiService.test.js`
+  checks the serialized SDK requests for text, JSON and streamed JSON,
+  including fallback, explicit overrides and older model temperatures.
+- Release checks passed after `npm ci` in each package. All 47 server tests,
+  6 client unit tests and 6 Playwright tests passed with mocked provider
+  responses and Chromium 158. Both audits reported zero vulnerabilities.
+  The Vite build passed with the existing warning about chunks over 500 kB.

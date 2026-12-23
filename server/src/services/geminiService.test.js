@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
+import { setImmediate } from 'node:timers/promises';
 import { requestDiagnostics } from '../middleware/requestDiagnostics.js';
 import { generateWithRetry, countWithDeadline } from './geminiRequests.js';
+import { estimateCost } from '../utils/tokenEstimator.js';
 import { OPTIMIZE_SCHEMA, SCORE_SCHEMA, COMPARE_SCHEMA, CONVERT_SCHEMA } from '../prompts/systemPrompts.js';
 
 process.env.GEMINI_API_KEY = 'offline-test';
-const { generateJSON, generateJSONStream } = await import('./geminiService.js');
+const { generateJSON, generateJSONStream, generateText } = await import('./geminiService.js');
+const { optimizePrompt, reOptimizeStream } = await import('./optimizeService.js');
 
 function checkTypes(schema) {
   assert.ok(['object', 'array', 'string', 'integer', 'number', 'boolean', 'null'].includes(schema.type));
@@ -29,25 +32,15 @@ test('four valid schema type trees are serialized by the installed SDK', async (
 });
 
 test('partial output prevents retry after a transport failure', async (t) => {
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    calls++;
-    let sent = false;
-    const body = new ReadableStream({
-      pull(controller) {
-        if (sent) throw Object.assign(new Error('interrupted'), { status: 503 });
-        sent = true;
-        const chunk = { candidates: [{ content: { parts: [{ text: 'partial' }] } }] };
-        controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(chunk) + '\n\n'));
-      },
-    });
-    return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
-  });
+  const calls = mockStreams(t);
   const chunks = [];
-  await assert.rejects(generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => chunks.push(s)),
-    { code: 'STREAM_INTERRUPTED' });
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => chunks.push(s));
+  await setImmediate();
+  await calls[0].send('{"optimized":"partial');
+  calls[0].fail(503);
+  await assert.rejects(pending, { code: 'STREAM_INTERRUPTED' });
   assert.deepEqual(chunks, ['partial']);
-  assert.equal(calls, 1);
+  assert.equal(calls.length, 1);
 });
 
 function start(run) {
@@ -57,6 +50,200 @@ function start(run) {
   requestDiagnostics({ method: 'POST', path: '/optimize' }, res, () => { pending = run(); });
   return { res, pending };
 }
+
+// Drive real SDK parsing with a clock and a transport that can ignore abort.
+function mockStreams(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    const body = new ReadableStream({
+      start(controller) {
+        calls.push({
+          signal,
+          send(text) {
+            const candidate = text === undefined ? {} : { content: { parts: [{ text }] } };
+            controller.enqueue(Buffer.from('data: ' + JSON.stringify({ candidates: [candidate] }) + '\n\n'));
+            return setImmediate(); // Let the SDK consume the event before advancing the clock.
+          },
+          fail(status) { controller.error(Object.assign(new Error('interrupted'), { status })); },
+          close() { controller.close(); },
+        });
+      },
+    });
+    return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  return calls;
+}
+
+test('a healthy 14-second stream emits each delta once, including across a metadata-only chunk', async t => {
+  const calls = mockStreams(t);
+  const chunks = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => chunks.push(s));
+  await setImmediate();
+  await calls[0].send('{"optimized":"first');
+  t.mock.timers.tick(7000);
+  await calls[0].send();
+  t.mock.timers.tick(7000);
+  assert.equal(calls[0].signal.aborted, false);
+  await calls[0].send(' last"}');
+  calls[0].close();
+  assert.equal((await pending).optimized, 'first last');
+  assert.deepEqual(chunks, ['first', ' last']);
+  assert.equal(calls.length, 1);
+});
+
+test('a stalled stream without a reset callback times out once after the last chunk', async t => {
+  const calls = mockStreams(t);
+  const chunks = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => chunks.push(s));
+  await setImmediate();
+  t.mock.timers.tick(6000);
+  await calls[0].send('{"optimized":"partial');
+  t.mock.timers.tick(9999);
+  assert.equal(calls[0].signal.aborted, false);
+  t.mock.timers.tick(1);
+  await assert.rejects(pending, { code: 'AI_TIMEOUT', statusCode: 504 });
+  assert.ok(calls[0].signal.aborted);
+  assert.deepEqual(chunks, ['partial']);
+  assert.equal(calls.length, 1);
+});
+
+test('a slow first chunk times out even after headers and retries without a reset', async t => {
+  const calls = mockStreams(t);
+  const events = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => events.push(s),
+    { onReset: () => events.push('reset') });
+  await setImmediate();
+  t.mock.timers.tick(9999);
+  assert.equal(calls[0].signal.aborted, false);
+  t.mock.timers.tick(1);
+  await setImmediate();
+  assert.ok(calls[0].signal.aborted);
+  t.mock.timers.tick(1000); // First retry backoff, including jitter.
+  await setImmediate();
+  assert.equal(calls.length, 2);
+  await calls[1].send('{"optimized":"ok"}');
+  calls[1].close();
+  assert.equal((await pending).optimized, 'ok');
+  assert.deepEqual(events, ['ok']);
+});
+
+test('an idle retry resets the preview before the next call and ignores late text', async t => {
+  const calls = mockStreams(t);
+  const events = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => events.push(s),
+    { onReset: () => events.push('reset after ' + calls.length) });
+  await setImmediate();
+  await calls[0].send('{"optimized":"old');
+  t.mock.timers.tick(10000);
+  await setImmediate();
+  t.mock.timers.tick(1000);
+  await setImmediate();
+  assert.equal(calls.length, 2);
+  await calls[0].send(' late"}');
+  calls[0].close();
+  await calls[1].send('{"optimized":"new"}');
+  calls[1].close();
+  assert.equal((await pending).optimized, 'new');
+  assert.deepEqual(events, ['old', 'reset after 1', 'new']);
+});
+
+test('fallback waits for reset and keeps streaming beyond 25 seconds while active', async t => {
+  const calls = mockStreams(t);
+  const events = [];
+  const pending = generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, s => events.push(s), {
+    includeModel: true,
+    async onReset() {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      events.push('reset');
+    },
+  });
+  await setImmediate();
+  await calls[0].send('{"optimized":"old');
+  calls[0].fail(404);
+  await setImmediate();
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(100);
+  await setImmediate();
+  assert.equal(calls.length, 2);
+  for (const text of ['{"optimized":"new', ' and', ' improved', '"}']) {
+    t.mock.timers.tick(7000);
+    await calls[1].send(text);
+  }
+  calls[1].close();
+  assert.equal((await pending).model, 'gemini-3.8-flash');
+  assert.deepEqual(events, ['old', 'reset', 'new', ' and', ' improved']);
+});
+
+test('stream activity cannot extend the overall request deadline', async t => {
+  const calls = mockStreams(t);
+  const { res, pending } = start(() => generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, () => {}));
+  await setImmediate();
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(9000);
+    await calls[0].send();
+  }
+  assert.equal(calls[0].signal.aborted, false);
+  t.mock.timers.tick(1000);
+  await assert.rejects(pending, { code: 'AI_TIMEOUT' });
+  assert.ok(calls[0].signal.aborted);
+  assert.equal(calls.length, 1);
+  res.emit('finish');
+});
+
+test('non-streaming generation accepts a 30-second reply without retrying', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fetch = t.mock.method(globalThis, 'fetch', () => new Promise(resolve => {
+    setTimeout(() => resolve(geminiResponse(false, '{"optimized":"complete"}')), 30000);
+  }));
+  const pending = generateJSON('test', 'draft', OPTIMIZE_SCHEMA);
+  await setImmediate();
+  t.mock.timers.tick(30000);
+  assert.equal((await pending).optimized, 'complete');
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('a hung non-streaming primary leaves the fallback at least 20 seconds of the request', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  const calls = [];
+  const { res, pending } = start(() => {
+    t.mock.timers.tick(3000); // Request processing before generation.
+    return generateWithRetry((model, signal) => {
+      calls.push({ model, signal, started: Date.now() });
+      if (model === 'primary') return new Promise(() => {}); // Ignores abort.
+      return new Promise(resolve => setTimeout(() => resolve('complete'), 20000));
+    }, 'primary');
+  });
+
+  t.mock.timers.tick(31000);
+  await setImmediate();
+  assert.deepEqual(calls.map(c => c.model), ['primary', 'gemini-3.8-flash']);
+  assert.ok(calls[0].signal.aborted);
+  assert.ok(55000 - calls[1].started >= 20000);
+  t.mock.timers.tick(20000);
+  assert.equal(await pending, 'complete');
+  assert.equal(calls[1].signal.aborted, false);
+  res.emit('finish');
+});
+
+test('a transient failure skips backoff that would consume the fallback reserve', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  const calls = [];
+  const { res, pending } = start(() => generateWithRetry(async model => {
+    calls.push(model);
+    if (model === 'primary') {
+      t.mock.timers.tick(33900);
+      throw { status: 503 };
+    }
+    return 'fallback';
+  }, 'primary'));
+  await setImmediate();
+  assert.deepEqual(calls, ['primary', 'gemini-3.8-flash']);
+  assert.equal(await pending, 'fallback');
+  res.emit('finish');
+});
 
 test('request deadline ends generation even if the provider ignores abort', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -90,8 +277,127 @@ test('disconnect interrupts retry backoff', async () => {
     attempts++;
     throw { status: 503 };
   }, 'primary'));
-  await new Promise(resolve => setImmediate(resolve));
+  await setImmediate();
   res.emit('close');
   await assert.rejects(pending, { code: 'CLIENT_DISCONNECTED' });
   assert.equal(attempts, 1);
 });
+
+function geminiResponse(stream, text, finishReason = 'STOP') {
+  const content = { parts: [{ text }] };
+  if (!stream) return Response.json({ candidates: [{ content, finishReason }] });
+
+  // The finish reason can arrive separately, without text.
+  const events = [{ content }, { finishReason }]
+    .map(candidate => 'data: ' + JSON.stringify({ candidates: [candidate] }) + '\n\n');
+  return new Response(events.join(''), { headers: { 'Content-Type': 'text/event-stream' } });
+}
+
+function assertNoSamplingParams(config) {
+  for (const key of ['temperature', 'topP', 'topK']) {
+    assert.ok(!Object.hasOwn(config, key), 'Unexpected sampling parameter: ' + key);
+  }
+}
+
+test('plain text omits sampling overrides for Gemini 3 and later and preserves legacy temperature', async t => {
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    sent.push((await new Request(url, init).json()).generationConfig);
+    return geminiResponse(false, 'ok');
+  });
+  await generateText('test', 'draft');
+  assertNoSamplingParams(sent.at(-1));
+  for (const model of ['gemini-3-pro', 'models/gemini-4.1-flash', 'gemini-10-flash']) {
+    await generateText('test', 'draft', { model, temperature: 0.2, topP: 0.9, topK: 20 });
+    assertNoSamplingParams(sent.at(-1));
+  }
+  await generateText('test', 'draft', { model: 'gemini-2.5-flash' });
+  assert.equal(sent.at(-1).temperature, 0.4);
+  await generateText('test', 'draft', { model: 'gemini-2.5-flash', temperature: 0 });
+  assert.equal(sent.at(-1).temperature, 0);
+});
+
+for (const stream of [false, true]) {
+  const kind = stream ? 'streaming JSON' : 'JSON';
+  const generate = options => stream
+    ? generateJSONStream('test', 'draft', OPTIMIZE_SCHEMA, () => {}, options)
+    : generateJSON('test', 'draft', OPTIMIZE_SCHEMA, options);
+
+  test(kind + ' keeps thinking levels and omits sampling parameters on primary and fallback', async t => {
+    const sent = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      const { generationConfig } = await new Request(url, init).json();
+      sent.push(generationConfig);
+      if (sent.length === 1) return Response.json({ error: { code: 404 } }, { status: 404 });
+      return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
+    });
+
+    const result = await generate({ temperature: 0.2, topP: 0.9, topK: 20 });
+    assert.equal(result.optimized, 'better');
+    sent.forEach(assertNoSamplingParams);
+    assert.deepEqual(sent.map(config => [config.thinkingConfig, config.maxOutputTokens]), [
+      [{ thinkingLevel: 'MINIMAL' }, 8192],
+      [{ thinkingLevel: 'LOW' }, 8192],
+    ]);
+  });
+
+  for (const [text, finish, code, message] of [
+    ['{"optimized":"partial', 'MAX_TOKENS', 'TRUNCATED_RESPONSE', /token limit/],
+    ['', 'MAX_TOKENS', 'TRUNCATED_RESPONSE', /token limit/],
+    ['{"optimized":', 'STOP', 'INVALID_JSON', /invalid or incomplete JSON/],
+    ['', 'STOP', 'EMPTY_RESPONSE', /Empty response/],
+  ]) {
+    test(kind + ' reports ' + code + (text ? ' with content' : ' without content'), async t => {
+      const fetch = t.mock.method(globalThis, 'fetch', async () => geminiResponse(stream, text, finish));
+      await assert.rejects(generate(), { statusCode: 502, code, message, isOperational: true });
+      assert.equal(fetch.mock.callCount(), 1);
+    });
+  }
+}
+
+test('a truncated fallback preserves the token limit override and the specific error', async t => {
+  const limits = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { generationConfig } = await new Request(url, init).json();
+    limits.push(generationConfig.maxOutputTokens);
+    if (limits.length === 1) return Response.json({ error: { code: 404 } }, { status: 404 });
+    return geminiResponse(false, '{}', 'MAX_TOKENS');
+  });
+
+  await assert.rejects(generateJSON('test', 'draft', OPTIMIZE_SCHEMA, { maxTokens: 2048 }),
+    { statusCode: 502, code: 'TRUNCATED_RESPONSE' });
+  assert.deepEqual(limits, [2048, 2048]);
+});
+
+for (const stream of [false, true]) {
+  for (const fallback of [false, true]) {
+    const primary = 'gemini-3.5-flash-lite';
+    const answered = fallback ? 'gemini-3.8-flash' : primary;
+    const kind = stream ? 'streaming refinement' : 'optimization';
+    test(kind + ' estimates the cost of ' + answered + ' and preserves it on cache hits', async t => {
+      const attempts = [];
+      const counts = [];
+      t.mock.method(globalThis, 'fetch', async (url, init) => {
+        const request = new Request(url, init);
+        const [, model, method] = new URL(request.url).pathname.match(/models\/([^:]+):(.+)$/);
+        if (method === 'countTokens') {
+          counts.push(model);
+          const { contents } = await request.json();
+          return Response.json({ totalTokens: contents[0].parts[0].text === 'better' ? 100 : 200 });
+        }
+        attempts.push(model);
+        if (fallback && model === primary) return Response.json({ error: { code: 404 } }, { status: 404 });
+        return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
+      });
+
+      const input = { prompt: kind + answered, mode: 'clarity', iteration: 2 };
+      const run = () => stream ? reOptimizeStream(input, () => {}) : optimizePrompt(input);
+      const result = await run();
+      assert.deepEqual(result.tokenCount, { original: 200, optimized: 100 });
+      assert.deepEqual(result.estimatedCost, estimateCost(200, 100, answered));
+      assert.deepEqual((await run()).estimatedCost, result.estimatedCost);
+      assert.deepEqual(attempts, fallback ? [primary, answered] : [primary]);
+      assert.deepEqual(counts.slice(-2), [answered, answered]);
+    });
+  }
+}

@@ -1,14 +1,16 @@
 import { setTimeout as delayWithSignal } from 'node:timers/promises';
 import { AppError } from '../middleware/errorHandler.js';
-import { logModelEvent, recordModelTiming, requestSignal } from '../middleware/requestDiagnostics.js';
+import { logModelEvent, recordModelTiming, requestDeadlineMs, requestSignal } from '../middleware/requestDiagnostics.js';
 import { roughTokenCount } from '../utils/tokenEstimator.js';
 
-const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash';
 
 // ── Retry & Timeout Configuration ─────────────────────────
 const MAX_ATTEMPTS = 3; // 1 initial attempt + up to 2 retries
-const ATTEMPT_TIMEOUT_MS = 10000;
-const FALLBACK_TIMEOUT_MS = 25000;
+const FIRST_CHUNK_TIMEOUT_MS = 10000;
+const STREAM_IDLE_TIMEOUT_MS = 10000;
+const NON_STREAM_TIMEOUT_MS = 45000;
+const FALLBACK_RESERVE_MS = 20000;
 const TOKEN_COUNT_TIMEOUT_MS = 1000;
 const BASE_DELAY_MS = 500; // Exponential backoff with jitter before fallback
 
@@ -87,70 +89,89 @@ async function withSignal(signal, run) {
   }
 }
 
-export async function generateWithRetry(apiFn, primaryModel, signal = requestSignal()) {
+export async function generateWithRetry(apiFn, primaryModel, signal = requestSignal(), stream) {
   const started = performance.now();
   try {
-    return await withSignal(signal, () => attemptGeneration(apiFn, primaryModel, signal));
+    return await withSignal(signal, () => attemptGeneration(apiFn, primaryModel, signal, stream));
   } finally {
     recordModelTiming('generation', started);
   }
 }
 
-async function attemptGeneration(apiFn, primaryModel, signal) {
+async function runAttempt(apiFn, model, signal, onText, timeoutMs) {
+  if (timeoutMs <= 0) throw new DOMException('Attempt timed out', 'TimeoutError');
+  const controller = new AbortController();
+  const attemptSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+  const timeout = () => controller.abort(new DOMException('Attempt timed out', 'TimeoutError'));
+  let timer = setTimeout(timeout, timeoutMs);
+
+  // Every provider chunk counts as activity, even if it has no preview text.
+  function onStreamChunk(delta) {
+    attemptSignal.throwIfAborted();
+    clearTimeout(timer);
+    timer = setTimeout(timeout, STREAM_IDLE_TIMEOUT_MS);
+    if (delta) onText(delta);
+  }
+
+  try {
+    return await withSignal(attemptSignal, () => apiFn(model, attemptSignal, onText && onStreamChunk));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function attemptGeneration(apiFn, primaryModel, signal, stream) {
+  // All primary attempts and backoff share one budget. Leave time for token counts too.
+  const deadline = requestDeadlineMs();
+  const primaryDeadline = !stream && primaryModel !== FALLBACK_MODEL
+    ? deadline - FALLBACK_RESERVE_MS - TOKEN_COUNT_TIMEOUT_MS
+    : deadline;
+  let model = primaryModel;
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted();
-    const attemptController = new AbortController();
-    const timer = setTimeout(
-      () => attemptController.abort(Object.assign(new Error('Attempt timed out'), { name: 'TimeoutError' })),
-      ATTEMPT_TIMEOUT_MS
-    );
-    const attemptSignal = signal
-      ? AbortSignal.any([signal, attemptController.signal])
-      : attemptController.signal;
+    const isFallback = model !== primaryModel;
+    const timeoutMs = stream ? FIRST_CHUNK_TIMEOUT_MS
+      : Math.min(NON_STREAM_TIMEOUT_MS, (isFallback ? deadline : primaryDeadline) - performance.now());
+    let sentText = false;
+    const onText = stream && (delta => {
+      sentText = true;
+      stream.onChunk(delta);
+    });
 
     try {
-      return await withSignal(attemptSignal, () => apiFn(primaryModel, attemptSignal));
+      return await runAttempt(apiFn, model, signal, onText, timeoutMs);
     } catch (error) {
       signal?.throwIfAborted();
+      if (isFallback) logModelEvent('fallback_failed', model, error);
       if (error instanceof AppError) throw error;
       const status = error?.status || error?.httpStatusCode;
-      if (isRetryable(error) && attempt < MAX_ATTEMPTS) {
-        const delay = BASE_DELAY_MS * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5);
-        logModelEvent('model_retry', primaryModel, error);
-        if (signal) await delayWithSignal(Math.round(delay), undefined, { signal });
-        else await sleep(Math.round(delay));
-        continue;
-      }
+      const canReplay = !sentText || typeof stream.onReset === 'function';
+      const retryable = !isFallback && isRetryable(error) && attempt < MAX_ATTEMPTS &&
+        (error?.name !== 'TimeoutError' || Boolean(stream));
+      const delay = retryable ? Math.round(BASE_DELAY_MS * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5)) : 0;
+      const retry = retryable && (stream || performance.now() + delay < primaryDeadline);
+      const canFallback = model !== FALLBACK_MODEL &&
+        (status === 404 || status === 408 || status === 429 || status >= 500 || error?.name === 'TimeoutError');
 
-      // A missing, timed-out, rate-limited, or server-errored model falls back quickly.
-      // Retrying invalid input or credentials would send the same failing request again.
-      const canFallback = status === 404 || status === 408 || status === 429 || status >= 500 || error?.name === 'TimeoutError';
-      if (!canFallback || primaryModel === FALLBACK_MODEL) {
-        logModelEvent('model_failed', primaryModel, error);
+      if (!canReplay || (!retry && !canFallback)) {
+        if (!isFallback) logModelEvent('model_failed', model, error);
+        if (sentText && error?.name !== 'TimeoutError') {
+          throw new AppError('Stream interrupted. Please try again.', 502, 'STREAM_INTERRUPTED');
+        }
         throw classifyGeminiError(error);
       }
-      logModelEvent('model_fallback', FALLBACK_MODEL, error);
-      break;
-    } finally {
-      clearTimeout(timer);
+
+      if (retry) {
+        logModelEvent('model_retry', model, error);
+        if (signal) await delayWithSignal(delay, undefined, { signal });
+        else await sleep(delay);
+      } else {
+        model = FALLBACK_MODEL;
+        logModelEvent('model_fallback', model, error);
+      }
+
+      if (sentText) await stream.onReset();
     }
-  }
-  const fallbackController = new AbortController();
-  const fallbackTimer = setTimeout(
-    () => fallbackController.abort(Object.assign(new Error('Fallback attempt timed out'), { name: 'TimeoutError' })),
-    FALLBACK_TIMEOUT_MS
-  );
-  const fallbackSignal = signal
-    ? AbortSignal.any([signal, fallbackController.signal])
-    : fallbackController.signal;
-  try {
-    return await withSignal(fallbackSignal, () => apiFn(FALLBACK_MODEL, fallbackSignal));
-  } catch (error) {
-    signal?.throwIfAborted();
-    logModelEvent('fallback_failed', FALLBACK_MODEL, error);
-    throw error instanceof AppError ? error : classifyGeminiError(error);
-  } finally {
-    clearTimeout(fallbackTimer);
   }
 }
 

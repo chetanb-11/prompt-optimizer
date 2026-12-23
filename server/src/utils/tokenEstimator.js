@@ -1,18 +1,24 @@
 /**
  * Token cost estimation utilities.
- * Gemini 2.5 Flash pricing (as of April 2026):
- *   Input:  $0.30 per 1M tokens
- *   Output: $2.50 per 1M tokens
+ * Default model: gemini-3.5-flash-lite ($0.30 input / $2.50 output per 1M tokens)
+ * Fallback model: gemini-3.8-flash ($0.75 / $3.75 intro through Dec 31, 2026)
  */
 
+const FLASH_38_STANDARD_FROM = Date.UTC(2027, 0, 1);
+
 const PRICING = {
-  'gemini-3.7-flash': {
-    input: 0.15 / 1_000_000,   // $0.00000015 per token
-    output: 0.60 / 1_000_000,  // $0.00000060 per token
-  },
-  'gemini-2.5-flash': {
+  'gemini-3.5-flash-lite': {
     input: 0.30 / 1_000_000,   // $0.00000030 per token
     output: 2.50 / 1_000_000,  // $0.00000250 per token
+  },
+  get 'gemini-3.8-flash'() {
+    return Date.now() < FLASH_38_STANDARD_FROM
+      ? { input: 0.75 / 1_000_000, output: 3.75 / 1_000_000 }
+      : { input: 1.50 / 1_000_000, output: 7.50 / 1_000_000 };
+  },
+  'gemini-2.5-flash': {
+    input: 0.30 / 1_000_000,
+    output: 2.50 / 1_000_000,
   },
   'gemini-2.5-pro': {
     input: 1.25 / 1_000_000,
@@ -28,11 +34,11 @@ const PRICING = {
  * Estimate the cost of a Gemini API call.
  * @param {number} inputTokens - Number of input tokens
  * @param {number} outputTokens - Number of output tokens
- * @param {string} model - Model name (default: gemini-3.7-flash)
+ * @param {string} model - Model name (default: gemini-3.5-flash-lite)
  * @returns {{ inputCost: string, outputCost: string, totalCost: string }}
  */
-export function estimateCost(inputTokens, outputTokens, model = 'gemini-3.7-flash') {
-  const pricing = PRICING[model] || PRICING['gemini-3.7-flash'];
+export function estimateCost(inputTokens, outputTokens, model = 'gemini-3.5-flash-lite') {
+  const pricing = PRICING[model] || PRICING['gemini-3.5-flash-lite'];
 
   const inputCost = inputTokens * pricing.input;
   const outputCost = outputTokens * pricing.output;
