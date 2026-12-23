@@ -8,7 +8,7 @@ const MAX_CHARS = 12000;
 
 export default function PromptInput({ onSubmit }) {
   const { prompt, setPrompt, context, setContext, isLoading } = usePromptStore();
-  const [showContext, setShowContext] = useState(false);
+  const [showContext, setShowContext] = useState(Boolean(context));
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [promptWarning, setPromptWarning] = useState(null);

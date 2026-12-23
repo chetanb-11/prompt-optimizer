@@ -14,6 +14,23 @@ async function mockResults(page) {
   await page.route('**/api/score', route => route.fulfill({ json: { overall: 8, scores: {} } }));
 }
 
+async function fillDraft(page) {
+  await page.locator('#prompt-input').fill(result.original);
+  await page.getByRole('button', { name: 'Context', exact: true }).tap();
+  await page.locator('#context-input').fill('Include examples');
+  await page.locator('#mode-tone').tap();
+  await page.getByRole('button', { name: 'Technical', exact: true }).tap();
+  await page.locator('#preset-claude').tap();
+}
+
+async function expectDraft(page) {
+  await expect(page.locator('#prompt-input')).toHaveValue(result.original);
+  await expect(page.locator('#context-input')).toHaveValue('Include examples');
+  await expect(page.locator('#mode-tone')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Technical', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#preset-claude')).toHaveAttribute('aria-pressed', 'true');
+}
+
 for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
   test.describe(`${width}x${height}`, () => {
     test.describe.configure({ mode: 'parallel' });
@@ -92,6 +109,44 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
         const box = await bar.boundingBox();
         return box.y + box.height;
       }).toBeLessThan(height - 100);
+    });
+
+    test('refresh restores only draft fields and Reset removes the saved draft', async ({ page }) => {
+      await mockResults(page);
+      await page.goto('/');
+      await fillDraft(page);
+      await page.locator('#optimize-btn').tap();
+      await expect(page.locator('#tabpanel-output')).toContainText(result.optimized);
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('promptforge_draft')))).toEqual({
+        prompt: result.original, context: 'Include examples', mode: 'tone', toneStyle: 'technical', preset: 'claude',
+      });
+      await page.reload();
+      await expectDraft(page);
+      await expect(page.locator('#results-heading')).toHaveCount(0);
+      await page.locator('#reset-btn').tap();
+      expect(await page.evaluate(() => localStorage.getItem('promptforge_draft'))).toBeNull();
+      await page.reload();
+      await expect(page.locator('#prompt-input')).toHaveValue('');
+      await expect(page.locator('#mode-clarity')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('corrupt and unavailable storage allow editing and reset', async ({ page }) => {
+      await page.goto('/');
+      for (const raw of ['{', '{"prompt":{},"mode":"bogus","preset":42,"result":{"optimized":"bad"}}']) {
+        await page.evaluate(value => localStorage.setItem('promptforge_draft', value), raw);
+        await page.reload();
+        await expect(page.locator('#prompt-input')).toHaveValue('');
+        await expect(page.locator('#mode-clarity')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('#results-heading')).toHaveCount(0);
+      }
+      await page.addInitScript(() => {
+        Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
+      });
+      await page.reload();
+      await fillDraft(page);
+      await expectDraft(page);
+      await page.locator('#reset-btn').tap();
+      await expect(page.locator('#prompt-input')).toHaveValue('');
     });
 
     test('stream chunks and completion leave the reader where they scrolled', async ({ page }) => {

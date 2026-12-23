@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import usePromptStore, { latestOptimizedText } from '../store/promptStore';
+import usePromptStore, { hasDraft, latestOptimizedText } from '../store/promptStore';
 import useHistoryStore from '../store/historyStore';
 import useAnalyticsStore from '../store/analyticsStore';
 import { optimizePromptStream, reOptimizePromptStream, scorePrompt } from '../api/client';
@@ -288,7 +288,7 @@ export default function Optimizer() {
           </button>
         )}
 
-        {(store.prompt || store.context || store.result || store.scores) && (
+        {(hasDraft(store) || store.result || store.scores || failure) && (
           <button
             type="button"
             onClick={() => {
