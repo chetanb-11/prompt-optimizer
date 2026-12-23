@@ -96,7 +96,7 @@ export default function OutputPanel() {
           <Lightbulb className="w-4 h-4 text-amber-400 flex-shrink-0" />
           What Changed
         </h3>
-        <p className="text-sm text-text-secondary leading-relaxed break-words">{latestExplanation}</p>
+        <ExplanationText text={latestExplanation} />
       </div>
 
       {/* Token & Cost Info */}
@@ -193,6 +193,84 @@ function StreamingPreview({ text }) {
       )}
     </div>
   );
+}
+
+function ExplanationText({ text }) {
+  if (!text) return null;
+
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  const blocks = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    if (!lines[i].trim()) {
+      i++;
+      continue;
+    }
+
+    if (/^\s*[-*•]\s+/.test(lines[i])) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*[-*•]\s+/, ''));
+        i++;
+      }
+      blocks.push(
+        <ul
+          key={`ul-${blocks.length}`}
+          className="list-disc pl-5 space-y-1.5 text-sm text-text-secondary leading-relaxed"
+        >
+          {items.map((item, idx) => (
+            <li key={idx} className="break-words whitespace-pre-wrap">
+              {item}
+            </li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    if (/^\s*\d+[.)]\s+/.test(lines[i])) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''));
+        i++;
+      }
+      blocks.push(
+        <ol
+          key={`ol-${blocks.length}`}
+          className="list-decimal pl-5 space-y-1.5 text-sm text-text-secondary leading-relaxed"
+        >
+          {items.map((item, idx) => (
+            <li key={idx} className="break-words whitespace-pre-wrap">
+              {item}
+            </li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    const paraLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^\s*[-*•]\s+/.test(lines[i]) &&
+      !/^\s*\d+[.)]\s+/.test(lines[i])
+    ) {
+      paraLines.push(lines[i]);
+      i++;
+    }
+    blocks.push(
+      <p
+        key={`p-${blocks.length}`}
+        className="text-sm text-text-secondary leading-relaxed whitespace-pre-wrap break-words"
+      >
+        {paraLines.join('\n')}
+      </p>
+    );
+  }
+
+  return <div className="space-y-2.5 min-w-0">{blocks}</div>;
 }
 
 function Stat({ label, value, unit, color = 'text-text' }) {
