@@ -51,3 +51,23 @@ test('modes and variants keep the rewritten prompt separate from the explanation
   }
   assert.match(CHAIN_STEP_PROMPT, /"result".*"explanation".*"final"/);
 });
+
+test('every mode, comparison variant and chain result requires a complete standalone rewrite', () => {
+  for (const [name, prompt] of Object.entries({
+    ...MODE_PROMPTS, variants: COMPARISON_PROMPT, chain: CHAIN_STEP_PROMPT,
+  })) {
+    assert.match(prompt, /must stand alone/i, name);
+    assert.match(prompt, /every requirement, listed item, number and name/i, name);
+    assert.match(prompt, /never refer to "the original request" or "the provided list"/i, name);
+    assert.match(prompt, /complete lists/i, name);
+  }
+  assert.match(COMPARISON_PROMPT, /independently to every variant/i);
+  assert.match(CHAIN_STEP_PROMPT, /every step result and the final prompt/i);
+});
+
+test('concise instructions shorten wording without relaxing requirements', () => {
+  assert.match(MODE_PROMPTS.concise, /shorten wording/i);
+  assert.match(MODE_PROMPTS.concise, /never drop a requirement/i);
+  assert.match(COMPARISON_PROMPT, /Minimal & Direct: .*retaining every requirement/i);
+  assert.match(PRESET_INSTRUCTIONS.api_efficient, /preserving every requirement/i);
+});

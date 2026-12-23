@@ -117,9 +117,15 @@ const exampleSource = `Use the user's own examples or clearly marked placeholder
 
 const contextOrder = 'Place long context before the question in the rewritten prompt.';
 
+const standaloneRule = `Each rewritten prompt must stand alone. Include all context needed to use it in a fresh conversation.
+Keep every requirement, listed item, number and name. Preserve exact values, units, constraints and supplied examples.
+Never refer to "the original request" or "the provided list". Write out the actual instructions and complete lists instead.
+Before returning, check each detail against the user's input and restore any omissions.`;
+
 function mode(instruction) {
   return `${instruction}
-Preserve the user's intent and constraints. Never invent facts.
+Preserve the user's intent. Never invent facts.
+${standaloneRule}
 ${contextOrder}
 Follow the response schema. When it includes "optimized", put only the rewritten prompt there. In "explanation", briefly list the main changes and why each helps.`;
 }
@@ -127,7 +133,7 @@ Follow the response schema. When it includes "optimized", put only the rewritten
 export const MODE_PROMPTS = {
   clarity: mode("Rewrite the user's prompt to be clear, structured and unambiguous."),
 
-  concise: mode("Compress the user's prompt while preserving essential requirements and supplied examples."),
+  concise: mode("Shorten wording and remove redundancy. Never drop a requirement to save tokens."),
 
   reasoning: mode(`Rewrite the user's prompt for a verifiable answer. ${goalAndCheck}`),
 
@@ -155,7 +161,7 @@ export const PRESET_INSTRUCTIONS = {
 - Include a few relevant examples, each in its own <example>...</example> tags. ${exampleSource}`,
 
   api_efficient: `ADDITIONAL OPTIMIZATION FOR API Token Efficiency:
-- Minimize tokens while preserving all critical information
+- Minimize tokens while preserving every requirement and all supplied details
 - Remove all unnecessary words, filler, and redundancy
 - Use abbreviations and shorthand where meaning is preserved
 - Structure as compact key-value or bullet format
@@ -224,6 +230,8 @@ Provide 3-5 specific, actionable suggestions for improvement.`;
 export const COMPARISON_PROMPT = `You are a world-class prompt engineer. Your task is to generate MULTIPLE DISTINCT optimized variants of the user's prompt.
 
 RULES:
+- Apply this rule independently to every variant, including Minimal & Direct.
+${standaloneRule}
 - Each variant must use a DIFFERENT optimization approach/strategy
 - Variants should be meaningfully different, not minor rewording variations
 - Label each variant (A, B, C, etc.)
@@ -232,7 +240,7 @@ RULES:
 
 VARIANT STRATEGIES TO CHOOSE FROM:
 1. Structured Specification: Heavy structure, explicit sections, formal
-2. Minimal & Direct: Ultra-concise, command-style, no fluff
+2. Minimal & Direct: Shorten wording while retaining every requirement
 3. Goal and Verification: ${goalAndCheck}
 4. Example-Driven: Include input/output examples. ${exampleSource}
 5. Role-Based: Strong persona definition, behavioral rules
@@ -289,6 +297,8 @@ CURRENT STEP: {STEP_MODE}
 
 You are receiving a prompt that may have already been partially optimized by previous steps.
 Apply ONLY the optimization specified by the current step mode.
+Apply this rule to every step result and the final prompt, even when earlier steps contain the same details.
+${standaloneRule}
 For chain steps, put the rewritten prompt in "result" and the main changes and why they help in "explanation". Put the last rewritten prompt in "final".
 Do not re-do work from previous steps — build on what's already there.
 

@@ -206,3 +206,7 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   service tests cover drops before and after text, truncated SDK frames,
   cancellation, invalid input, local failures and log privacy. All 44
   focused tests passed.
+- `server/src/prompts/systemPrompts.js` requires each rewrite, variant,
+  step result and final prompt to include all requirements and details.
+  Concise mode shortens wording only. All six tests in
+  `server/src/prompts/systemPrompts.test.js` passed.
