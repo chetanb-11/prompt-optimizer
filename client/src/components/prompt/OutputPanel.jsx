@@ -157,8 +157,6 @@ export default function OutputPanel() {
 function StreamingPreview({ text }) {
   return (
     <div
-      role="status"
-      aria-live="polite"
       className="glass-card p-4 sm:p-6 space-y-4 animate-fade-in min-w-0"
     >
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -166,7 +164,7 @@ function StreamingPreview({ text }) {
           <div className="pulse-dot flex-shrink-0" />
           <p className="text-sm text-text-secondary flex items-center gap-2 min-w-0">
             <Zap className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-            <span className="truncate">
+            <span role="status" className="truncate">
               {text
                 ? 'Streaming response from Gemini AI...'
                 : 'Connecting to Gemini AI...'}

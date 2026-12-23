@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import usePromptStore, { latestOptimizedText } from '../store/promptStore';
 import useHistoryStore from '../store/historyStore';
 import useAnalyticsStore from '../store/analyticsStore';
@@ -19,8 +19,20 @@ export default function Optimizer() {
 
   const [failure, setFailure] = useState(null);
   const [activeAction, setActiveAction] = useState(null);
+  const [completion, setCompletion] = useState('');
+  const results = useRef(null);
   const activeRequest = useRef(null);
   const busy = store.isLoading || store.isScoring;
+
+  // Scroll once when the action mounts its panel, never on chunks or completion.
+  useLayoutEffect(() => {
+    if (!activeAction) return;
+    setCompletion('');
+    results.current?.scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [activeAction]);
 
   useEffect(() => () => {
     const request = activeRequest.current;
@@ -93,6 +105,7 @@ export default function Optimizer() {
         store.clearStreaming();
         store.setLoading(false);
         trackOptimization(mode, preset);
+        setCompletion(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
         toast.success(refine ? `Iteration ${iteration} complete` : 'Prompt optimized!');
       },
       onError(error) {
@@ -130,6 +143,7 @@ export default function Optimizer() {
       if ((latestOptimizedText(current) || current.prompt) !== text) return;
       store.setScores(scores);
       trackScore(scores.overall);
+      setCompletion(`Scoring complete. Overall score: ${scores.overall} out of 10.`);
     } catch (error) {
       if (activeRequest.current === request) {
         setFailure({ action: 'score', message: error.message || 'Scoring failed. Please try again.' });
@@ -249,6 +263,7 @@ export default function Optimizer() {
           <button
             type="button"
             onClick={() => {
+              setCompletion('');
               setFailure(null);
               store.reset();
             }}
@@ -263,9 +278,16 @@ export default function Optimizer() {
         )}
       </div>
 
+      <span role="status" aria-atomic="true" className="sr-only">{completion}</span>
+
       {/* Output Tabs & Content */}
       {(failure || store.result || store.scores || store.isLoading || store.isScoring || store.isStreaming) && (
-        <div className="space-y-4 animate-fade-in min-w-0">
+        <section
+          ref={results}
+          aria-labelledby="results-heading"
+          className={`space-y-4 min-w-0 scroll-mt-18 lg:scroll-mt-4 ${busy ? 'min-h-[calc(100dvh-5rem)] lg:min-h-[calc(100dvh-2rem)]' : ''}`}
+        >
+          <h2 id="results-heading" className="text-lg font-semibold text-text">Results</h2>
           {/* Tab Bar — horizontal scroll on mobile */}
           <div
             role="tablist"
@@ -328,7 +350,7 @@ export default function Optimizer() {
             {store.activeTab === 'diff' && <DiffView />}
             {store.activeTab === 'score' && <PromptScoreCard />}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
