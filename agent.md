@@ -152,3 +152,9 @@ Rebased onto `origin/main` (PRs #1–#3) and reconciled diagnostics, 60s stream 
   distinguishes requested models and preserves the answering model's estimate.
   `server/src/services/geminiService.test.js` covers primary and fallback costs
   for optimization and streaming refinement, including cache hits. 36/36 passed.
+- `server/src/utils/tokenEstimator.js` and `client/src/utils/costEstimator.js`
+  switch Flash 3.8 from $0.75/$3.75 to $1.50/$7.50 per million tokens at
+  2027-01-01 00:00 UTC. Client labels read the same rates as estimates.
+  `server/tests/optimizer.test.js` and `client/src/utils/costEstimator.test.js`
+  exercise the millisecond before the change and the boundary in one process.
+  37 server and 6 client unit tests passed.

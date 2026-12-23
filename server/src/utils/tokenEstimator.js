@@ -4,14 +4,17 @@
  * Fallback model: gemini-3.8-flash ($0.75 / $3.75 intro through Dec 31, 2026)
  */
 
+const FLASH_38_STANDARD_FROM = Date.UTC(2027, 0, 1);
+
 const PRICING = {
   'gemini-3.5-flash-lite': {
     input: 0.30 / 1_000_000,   // $0.00000030 per token
     output: 2.50 / 1_000_000,  // $0.00000250 per token
   },
-  'gemini-3.8-flash': {
-    input: 0.75 / 1_000_000,
-    output: 3.75 / 1_000_000,
+  get 'gemini-3.8-flash'() {
+    return Date.now() < FLASH_38_STANDARD_FROM
+      ? { input: 0.75 / 1_000_000, output: 3.75 / 1_000_000 }
+      : { input: 1.50 / 1_000_000, output: 7.50 / 1_000_000 };
   },
   'gemini-2.5-flash': {
     input: 0.30 / 1_000_000,
