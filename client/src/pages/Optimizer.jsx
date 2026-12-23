@@ -17,6 +17,18 @@ export default function Optimizer() {
   const { addEntry } = useHistoryStore();
   const { trackOptimization, trackScore } = useAnalyticsStore();
 
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    function checkKeyboard() {
+      setKeyboardOpen(window.innerHeight - viewport.height > 100);
+    }
+    checkKeyboard();
+    viewport.addEventListener('resize', checkKeyboard);
+    return () => viewport.removeEventListener('resize', checkKeyboard);
+  }, []);
+
   const [failure, setFailure] = useState(null);
   const [activeAction, setActiveAction] = useState(null);
   const [completion, setCompletion] = useState('');
@@ -191,7 +203,10 @@ export default function Optimizer() {
       </div>
 
       {/* Action Buttons */}
-      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      <div
+        data-refinable={store.isLoading || !!store.result}
+        className={`optimizer-actions flex flex-wrap items-center gap-2.5 sm:gap-3 ${keyboardOpen ? '' : 'max-sm:sticky bottom-0 z-20'}`}
+      >
         <button
           type="button"
           onClick={() => optimize()}

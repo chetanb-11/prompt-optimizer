@@ -42,6 +42,37 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
       }
     });
 
+    test('the phone action bar unpins for the keyboard and for results', async ({ page }) => {
+      await mockResults(page);
+      await page.goto('/');
+      const optimize = page.locator('#optimize-btn');
+      const bar = optimize.locator('..');
+      if (width >= 640) {
+        await expect(bar).toHaveCSS('position', 'static');
+        return;
+      }
+      await expect(optimize).toBeInViewport({ ratio: 1 });
+      await expect(bar).toHaveCSS('position', 'sticky');
+      await page.locator('#prompt-input').fill(result.original);
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, 'height', { configurable: true, value: innerHeight - 260 });
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await expect(bar).toHaveCSS('position', 'static');
+      await page.evaluate(() => {
+        delete visualViewport.height;
+        visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await expect(bar).toHaveCSS('position', 'sticky');
+      await page.locator('#preset-beginner').tap();
+      await optimize.tap();
+      await expect(page.locator('#results-heading')).toBeInViewport();
+      await expect.poll(async () => {
+        const box = await bar.boundingBox();
+        return box.y + box.height;
+      }).toBeLessThan(height - 100);
+    });
+
     test('stream chunks and completion leave the reader where they scrolled', async ({ page }) => {
       await page.addInitScript(() => {
         const fetch = window.fetch;
