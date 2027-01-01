@@ -6,8 +6,10 @@ import { AppError } from './errorHandler.js';
 
 const requests = new AsyncLocalStorage();
 const REQUEST_TIMEOUT_MS = 55000;
+// Optimizing may include a second pass. Questions must never hold up the real work.
+const OPERATION_TIMEOUT_MS = { optimize: 75000, reoptimize: 75000, questions: 15000 };
 const operations = new Map([
-  ['/optimize', 'optimize'], ['/optimize/iterate', 'reoptimize'],
+  ['/optimize', 'optimize'], ['/optimize/iterate', 'reoptimize'], ['/optimize/questions', 'questions'],
   ['/score', 'score'], ['/compare', 'compare'], ['/convert', 'convert'], ['/chain', 'chain'],
 ]);
 
@@ -16,13 +18,14 @@ export function requestDiagnostics(req, res, next) {
   if (req.method !== 'POST' || !operation) return next();
 
   const started = performance.now();
+  const timeoutMs = OPERATION_TIMEOUT_MS[operation] ?? REQUEST_TIMEOUT_MS;
   const controller = new AbortController();
   const deadline = setTimeout(() => {
     controller.abort(new AppError('AI request timed out. Please try again.', 504, 'AI_TIMEOUT'));
-  }, REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
   const request = {
     signal: controller.signal,
-    requestId: randomUUID(), operation, started,
+    requestId: randomUUID(), operation, started, deadline: started + timeoutMs,
     firstOutputMs: null, errorCode: null,
   };
   res.setHeader('X-Request-Id', request.requestId);
@@ -55,7 +58,7 @@ export function requestSignal() {
 }
 
 export function requestDeadlineMs() {
-  return (requests.getStore()?.started ?? performance.now()) + REQUEST_TIMEOUT_MS;
+  return requests.getStore()?.deadline ?? performance.now() + REQUEST_TIMEOUT_MS;
 }
 
 export function recordFirstOutput() {

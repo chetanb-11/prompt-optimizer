@@ -1,9 +1,11 @@
 import { recordFirstOutput, recordRequestError } from '../middleware/requestDiagnostics.js';
 import { Router } from 'express';
 import { validateBody } from '../middleware/validateRequest.js';
-import { optimizePrompt, reOptimize, optimizePromptStream, reOptimizeStream } from '../services/optimizeService.js';
+import { askQuestions, optimizePrompt, reOptimize, optimizePromptStream, reOptimizeStream } from '../services/optimizeService.js';
+import { MAX_QUESTIONS, STRENGTHS } from '../prompts/strengthPrompts.js';
 
 const router = Router();
+const MODES = ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone'];
 
 // ── SSE Helper ─────────────────────────────────────────────
 /**
@@ -43,6 +45,7 @@ async function streamOptimization(req, res, generate) {
     const result = await generate(req.body, (text) => sendSSE(res, 'chunk', { text }), {
       signal: controller.signal,
       onReset: () => sendSSE(res, 'reset', {}),
+      onReview: () => sendSSE(res, 'review', {}),
     });
     sendSSE(res, 'done', result);
   } catch (error) {
@@ -65,10 +68,12 @@ router.post(
   '/',
   validateBody([
     { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
-    { field: 'mode', type: 'string', required: true, enum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone'] },
+    { field: 'mode', type: 'string', required: true, enum: MODES },
+    { field: 'strength', type: 'string', required: false, enum: STRENGTHS },
     { field: 'toneStyle', type: 'string', required: false, enum: ['formal', 'technical', 'creative'] },
     { field: 'preset', type: 'string', required: false, enum: ['chatgpt', 'claude', 'gemini', 'api_efficient', 'beginner'] },
     { field: 'context', type: 'string', required: false, maxLength: 100000 },
+    { field: 'answers', type: 'array', required: false, maxItems: MAX_QUESTIONS, itemStrings: { question: 500, answer: 1000 } },
   ]),
   async (req, res, next) => {
     const wantsStream = req.body.stream === true || req.query.stream === 'true';
@@ -85,12 +90,30 @@ router.post(
   }
 );
 
+// POST /api/optimize/questions — Ask what is unclear before optimizing
+router.post(
+  '/questions',
+  validateBody([
+    { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
+    { field: 'mode', type: 'string', required: true, enum: MODES },
+    { field: 'context', type: 'string', required: false, maxLength: 100000 },
+  ]),
+  async (req, res, next) => {
+    try {
+      res.json(await askQuestions(req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // POST /api/optimize/iterate — Re-optimize an already-optimized prompt
 router.post(
   '/iterate',
   validateBody([
     { field: 'prompt', type: 'string', required: true, maxLength: 50000 },
-    { field: 'mode', type: 'string', required: true, enum: ['clarity', 'concise', 'reasoning', 'system_prompt', 'tone'] },
+    { field: 'mode', type: 'string', required: true, enum: MODES },
+    { field: 'strength', type: 'string', required: false, enum: STRENGTHS },
     { field: 'toneStyle', type: 'string', required: false, enum: ['formal', 'technical', 'creative'] },
     { field: 'preset', type: 'string', required: false, enum: ['chatgpt', 'claude', 'gemini', 'api_efficient', 'beginner'] },
     { field: 'context', type: 'string', required: false, maxLength: 100000 },

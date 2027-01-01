@@ -185,6 +185,14 @@ Before you finish, check that the code runs without missing files, works on a 36
 
 In "explanation", use short bullets starting with "Added:" or "Improved:", so the user can spot any idea they want to remove.`;
 
+// Improve Clarity at Light strength: a clean-up, not the full expert upgrade.
+export const LIGHT_CLARITY_PROMPT = mode(`You are an expert prompt engineer. Make the user's prompt clear, specific and easy to follow with a light touch.
+Write the improved prompt. Do not carry out the task or answer it.
+- Fix unclear wording, grammar and order. Keep the user's own structure and voice where they work.
+- Add only the essentials that are missing: a short role, the goal and the output format. Add one or two other useful details only if the answer would clearly suffer without them.
+- The user's own requirements always win. Never invent personal facts about the user.
+- Keep it compact. Write in the user's language and style of script, including Hinglish.`);
+
 export const MODE_PROMPTS = {
   clarity: mode(CLARITY_UPGRADE),
 
