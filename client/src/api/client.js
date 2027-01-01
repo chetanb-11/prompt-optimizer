@@ -136,7 +136,7 @@ async function streamError(response) {
   };
 }
 
-function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError }) {
+function startOptimizationStream(path, data, { onChunk, onReset, onReview, onDone, onError }) {
   const controller = new AbortController();
   const { signal } = controller;
   let timedOut = false;
@@ -159,8 +159,8 @@ function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError
   };
 
   const maxTimer = setTimeout(() => {
-    failTimeout('Optimization timed out after 90 seconds. Please try again.');
-  }, 90000);
+    failTimeout('Optimization timed out after 110 seconds. Please try again.');
+  }, 110000); // The server itself stops after 75 seconds.
 
   const clearTimers = () => {
     clearTimeout(idleTimer);
@@ -192,6 +192,7 @@ function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError
       {
         onChunk,
         onReset,
+        onReview,
         onActivity: resetIdleTimer,
         onDone: (result) => {
           clearTimers();
@@ -227,6 +228,21 @@ function startOptimizationStream(path, data, { onChunk, onReset, onDone, onError
     .finally(clearTimers);
 
   return controller;
+}
+
+const QUESTIONS_TIMEOUT_MS = 20000;
+
+/** Ask what is unclear. Questions are optional, so this never retries or shows its own errors. */
+export async function fetchQuestions({ prompt, mode, context }, signal) {
+  const response = await fetch(API_BASE + '/optimize/questions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: prompt.slice(0, 12000), mode, context: context?.slice(0, 12000) || undefined }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(QUESTIONS_TIMEOUT_MS)]),
+  });
+  if (!response.ok) throw await streamError(response);
+  const { questions } = await response.json();
+  return Array.isArray(questions) ? questions : [];
 }
 
 export function optimizePromptStream(data, callbacks) {

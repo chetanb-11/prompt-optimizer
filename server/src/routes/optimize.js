@@ -73,7 +73,7 @@ router.post(
     { field: 'toneStyle', type: 'string', required: false, enum: ['formal', 'technical', 'creative'] },
     { field: 'preset', type: 'string', required: false, enum: ['chatgpt', 'claude', 'gemini', 'api_efficient', 'beginner'] },
     { field: 'context', type: 'string', required: false, maxLength: 100000 },
-    { field: 'answers', type: 'array', required: false, maxItems: MAX_QUESTIONS, itemStrings: { question: 500, answer: 1000 } },
+    { field: 'answers', type: 'array', required: false, minItems: 0, maxItems: MAX_QUESTIONS, itemStrings: { question: 500, answer: 1000 } },
   ]),
   async (req, res, next) => {
     const wantsStream = req.body.stream === true || req.query.stream === 'true';

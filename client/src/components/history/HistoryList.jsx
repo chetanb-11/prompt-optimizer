@@ -1,5 +1,6 @@
 import useHistoryStore from '../../store/historyStore';
 import usePromptStore from '../../store/promptStore';
+import { strengthLabel } from '../../utils/strength';
 import { formatRelativeTime, truncate, MODE_LABELS } from '../../utils/formatters';
 import CopyButton from '../common/CopyButton';
 import { Trash2, Star, ExternalLink, X, ChevronDown, ChevronUp } from 'lucide-react';
@@ -163,7 +164,7 @@ export default function HistoryList() {
                   {/* Header */}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mb-2">
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface-hover text-text-muted font-medium">
-                      {MODE_LABELS[entry.mode] || entry.mode}
+                      {MODE_LABELS[entry.mode] || entry.mode}{strengthLabel(entry.strength) ? ` · ${strengthLabel(entry.strength)}` : ''}
                     </span>
                     {entry.preset && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium">

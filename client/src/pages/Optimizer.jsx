@@ -2,9 +2,11 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import usePromptStore, { hasDraft, latestOptimizedText } from '../store/promptStore';
 import useHistoryStore from '../store/historyStore';
 import useAnalyticsStore from '../store/analyticsStore';
-import { optimizePromptStream, reOptimizePromptStream, scorePrompt } from '../api/client';
+import { fetchQuestions, optimizePromptStream, reOptimizePromptStream, scorePrompt } from '../api/client';
 import PromptInput from '../components/prompt/PromptInput';
 import OptimizationModes from '../components/prompt/OptimizationModes';
+import StrengthControl from '../components/prompt/StrengthControl';
+import QuestionsCard, { AskingCard } from '../components/prompt/QuestionsCard';
 import PresetSelector from '../components/prompt/PresetSelector';
 import OutputPanel from '../components/prompt/OutputPanel';
 import DiffView from '../components/prompt/DiffView';
@@ -44,6 +46,12 @@ export default function Optimizer() {
   const activeRequest = useRef(null);
   const busy = store.isLoading || store.isScoring;
 
+  // Questions belong to one exact prompt. Editing it makes them out of date.
+  const [questions, setQuestions] = useState(null);
+  const openQuestions = questions && !busy &&
+    ['prompt', 'context', 'mode'].every(key => questions.for[key] === store[key]) ? questions : null;
+  const asking = activeAction === 'questions';
+
   // Scroll once when the action mounts its panel, never on chunks or completion.
   useLayoutEffect(() => {
     if (!activeAction) return;
@@ -80,8 +88,50 @@ export default function Optimizer() {
     state.setScoring(false);
   }, []);
 
-  function optimize(refine = false) {
+  async function startOptimize() {
     if (activeRequest.current || busy) return;
+    if (openQuestions) return answerQuestions();
+    if (!store.allowQuestions || !store.prompt.trim()) return optimize();
+
+    const { prompt, context, mode } = store;
+    const request = { controller: new AbortController() };
+    activeRequest.current = request;
+    setActiveAction('questions');
+    setFailure(null);
+    setQuestions(null);
+    store.setLoading(true);
+    let items = [];
+    try {
+      items = await fetchQuestions({ prompt, context, mode }, request.controller.signal);
+    } catch {
+      if (activeRequest.current !== request) return;
+      if (!request.skipped) toast('Could not prepare questions, so I went ahead without them.', { icon: 'ℹ️' });
+    }
+    if (activeRequest.current !== request) return;
+    activeRequest.current = null;
+    setActiveAction(null);
+    store.setLoading(false);
+    if (!items.length || request.skipped) return optimize();
+    setQuestions({ for: { prompt, context, mode }, items, answers: [] });
+    setCompletion(items.length === 1 ? 'One quick question first' : `${items.length} quick questions first`);
+  }
+
+  function skipAsking() {
+    const request = activeRequest.current;
+    if (!request) return;
+    request.skipped = true;
+    request.controller.abort();
+  }
+
+  function answerQuestions(skip = false) {
+    const answers = skip ? [] : openQuestions.items
+      .map(({ question }, index) => ({ question, answer: openQuestions.answers[index]?.text.trim() }))
+      .filter(({ answer }) => answer);
+    optimize(false, answers);
+  }
+
+  function optimize(refine = false, answers = []) {
+    if (activeRequest.current) return;
     const prompt = refine ? latestOptimizedText(store) : store.prompt;
     if (!prompt?.trim()) {
       toast.error('Please enter a prompt to optimize');
@@ -92,6 +142,7 @@ export default function Optimizer() {
     activeRequest.current = request;
     setActiveAction(refine ? 'refine' : 'optimize');
     setFailure(null);
+    setQuestions(null);
     store.setLoading(true);
     store.clearStreaming();
     store.setStreaming(true);
@@ -99,6 +150,7 @@ export default function Optimizer() {
 
     const iteration = store.iterations.length + 2;
     const mode = refine ? store.result?.mode ?? store.mode : store.mode;
+    const strength = store.strengths[mode];
     const toneStyle = mode === 'tone' ? (refine ? store.result?.toneStyle ?? store.toneStyle : store.toneStyle) : undefined;
     const preset = refine ? store.result?.preset ?? store.preset : store.preset;
     const context = (refine ? store.result?.context ?? store.context : store.context) || undefined;
@@ -106,13 +158,17 @@ export default function Optimizer() {
     request.controller = startStream({
       prompt,
       mode,
+      strength,
       toneStyle,
       preset,
       context,
-      ...(refine ? { iteration } : {}),
+      ...(refine ? { iteration } : answers.length ? { answers } : {}),
     }, {
       onReset() {
         if (activeRequest.current === request) store.resetStreamingText();
+      },
+      onReview() {
+        if (activeRequest.current === request) store.setReviewing(true);
       },
       onChunk(text) {
         if (activeRequest.current === request) store.appendStreamingText(text);
@@ -132,6 +188,7 @@ export default function Optimizer() {
           original: refine ? store.result?.original ?? prompt : prompt,
           optimized: result.optimized,
           mode,
+          strength,
           preset,
           explanation: result.explanation,
           durationMs,
@@ -150,6 +207,7 @@ export default function Optimizer() {
         store.setLoading(false);
         setFailure({
           action: refine ? 'refine' : 'optimize',
+          answers,
           message: error.message || 'Optimization failed. Please try again.',
         });
       },
@@ -168,6 +226,7 @@ export default function Optimizer() {
     activeRequest.current = request;
     setActiveAction('score');
     setFailure(null);
+    setQuestions(null);
     store.setScoring(true);
     store.setActiveTab('score');
     try {
@@ -193,7 +252,7 @@ export default function Optimizer() {
 
   function retry() {
     if (failure.action === 'score') return handleScore();
-    optimize(failure.action === 'refine');
+    optimize(failure.action === 'refine', failure.answers);
   }
 
   return (
@@ -212,12 +271,13 @@ export default function Optimizer() {
       </div>
 
       {/* Input Section */}
-      <PromptInput onSubmit={() => optimize(false)} />
+      <PromptInput onSubmit={startOptimize} />
 
       {/* Mode & Preset Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 min-w-0">
+        <div className="lg:col-span-2 min-w-0 space-y-5">
           <OptimizationModes />
+          <StrengthControl />
         </div>
         <div className="min-w-0">
           <PresetSelector />
@@ -231,7 +291,7 @@ export default function Optimizer() {
       >
         <button
           type="button"
-          onClick={() => optimize()}
+          onClick={startOptimize}
           disabled={busy || !store.prompt.trim()}
           className="flex-1 sm:flex-none min-h-[44px] px-5 sm:px-8 py-2.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer whitespace-nowrap"
           id="optimize-btn"
@@ -239,7 +299,7 @@ export default function Optimizer() {
           {store.isLoading && activeAction !== 'refine' ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
-              {store.isStreaming ? 'Streaming...' : 'Optimizing...'}
+              {asking ? 'Checking...' : store.isReviewing ? 'Reviewing...' : store.isStreaming ? 'Streaming...' : 'Optimizing...'}
             </>
           ) : (
             <>
@@ -336,13 +396,30 @@ export default function Optimizer() {
       <span role="status" aria-atomic="true" className="sr-only">{completion}</span>
 
       {/* Output Tabs & Content */}
-      {(failure || store.result || store.scores || store.isLoading || store.isScoring || store.isStreaming) && (
+      {(openQuestions || failure || store.result || store.scores || store.isLoading || store.isScoring || store.isStreaming) && (
         <section
           ref={results}
           aria-labelledby="results-heading"
-          className={`space-y-4 min-w-0 scroll-mt-18 lg:scroll-mt-4 ${busy ? 'min-h-[calc(100dvh-5rem)] lg:min-h-[calc(100dvh-2rem)]' : ''}`}
+          className={`space-y-4 min-w-0 scroll-mt-18 lg:scroll-mt-4 ${busy || openQuestions ? 'min-h-[calc(100dvh-5rem)] lg:min-h-[calc(100dvh-2rem)]' : ''}`}
         >
-          <h2 id="results-heading" className="text-lg font-semibold text-text">Results</h2>
+          <h2 id="results-heading" className="text-lg font-semibold text-text">
+            {asking || openQuestions ? 'Quick questions' : 'Results'}
+          </h2>
+          {asking && <AskingCard onSkip={skipAsking} />}
+          {openQuestions && (
+            <QuestionsCard
+              items={openQuestions.items}
+              answers={openQuestions.answers}
+              onAnswer={(index, answer) => setQuestions(current => {
+                const answers = [...current.answers];
+                answers[index] = answer;
+                return { ...current, answers };
+              })}
+              onContinue={() => answerQuestions()}
+              onSkip={() => answerQuestions(true)}
+            />
+          )}
+          {!asking && !openQuestions && <>
           {/* Tab Bar — horizontal scroll on mobile */}
           <div
             role="tablist"
@@ -406,6 +483,7 @@ export default function Optimizer() {
             {store.activeTab === 'diff' && <DiffView />}
             {store.activeTab === 'score' && <PromptScoreCard />}
           </div>
+          </>}
         </section>
       )}
     </div>
