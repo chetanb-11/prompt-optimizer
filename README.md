@@ -21,8 +21,10 @@ Enter a prompt, pick an optimization mode (and optional preset or context), and 
 ## ✨ Features
 
 ### Core
-- **5 Optimization Modes** — Clarity, Concise, Reasoning, System Prompt, and Tone (`formal`, `technical`, `creative`)
+- **5 Optimization Modes** — Clarity (upgrades a rough prompt with an expert role, useful additions, edge cases, output format and quality checks), Concise, Reasoning, System Prompt, and Tone (`formal`, `technical`, `creative`)
 - **5 Optional Presets** — ChatGPT, Claude, Gemini, API Efficient, Beginner
+- **Strength** — Light, Strong or Max, remembered per mode (Clarity, Reasoning and System Prompt start at Strong; Concise and Tone at Light). Strong and Max review the first version once and keep whichever is better
+- **Allow questions** — Off by default. When on, asks up to 3 optional questions first, only if the prompt is unclear
 - **Prompt Scoring** — 4-dimension evaluation (clarity 30%, specificity 30%, completeness 25%, token efficiency 15%) with actionable suggestions
 - **Diff View** — Side-by-side and inline word-level diff with added/removed/unchanged counts
 - **Live Counters** — Word, character, and rough token estimate (~4 chars/token)
@@ -186,6 +188,9 @@ Optimize a prompt. Pass `?stream=true` or `"stream": true` in the body for SSE s
 
 Valid values:
 - `mode`: `clarity` | `concise` | `reasoning` | `system_prompt` | `tone`
+- `strength` (optional): `light` | `strong` | `max`. Defaults to the mode's own strength
+- `answers` (optional, first optimization only): up to 3 `{ question, answer }` items from `POST /api/optimize/questions`, which takes `prompt`, `mode` and `context` and returns `{ questions: [{ question, options }] }` (empty when the prompt is clear)
+- The response includes `strength` and, for Strong and Max, `review`: `improved` | `kept` | `skipped`. Streams send a `review` event when the second pass starts
 - `toneStyle` (used when `mode` is `tone`): `formal` | `technical` | `creative`
 - `preset` (optional): `chatgpt` | `claude` | `gemini` | `api_efficient` | `beginner`
 
@@ -226,7 +231,7 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 | `GEMINI_API_KEY` | Google Gemini API key (required for AI calls) | None (warns on startup; returns `503 AI_NOT_CONFIGURED`) |
 | `GEMINI_MODEL` | Primary Gemini model ID | `gemini-3.5-flash-lite` |
 | `GEMINI_FALLBACK_MODEL` | Fallback Gemini model ID | `gemini-3.8-flash` |
-| `GEMINI_THINKING_BUDGET` | Optional non-negative integer thinking budget for non-Gemini-3 models (`gemini-3.5-flash-lite` uses `MINIMAL`; `gemini-3.8-flash` uses `LOW`) | Unset (`0` for `2.5-flash` non-lite) |
+| `GEMINI_THINKING_BUDGET` | Optional non-negative integer thinking budget for non-Gemini-3 models (`gemini-3.5-flash-lite` uses `MINIMAL`; `gemini-3.8-flash` uses `LOW`; Strong uses `MEDIUM` and Max uses `HIGH` on both) | Unset (`0` for `2.5-flash` non-lite) |
 | `PORT` | Backend server port | `3002` |
 | `NODE_ENV` | Environment mode (`production` enables `CORS_ORIGIN` restriction) | `development` in `.env.example` |
 | `CORS_ORIGIN` | Comma-separated allowed origins when `NODE_ENV=production` | Unset (allows all origins) |
@@ -248,10 +253,10 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 
 | Setting | Value | Source |
 |---------|-------|--------|
-| Server overall `POST` deadline | 55s | `server/src/middleware/requestDiagnostics.js` |
+| Server overall `POST` deadline | 55s (75s for optimize, 15s for questions) | `server/src/middleware/requestDiagnostics.js` |
 | Primary model attempts | 3 (1 initial + up to 2 retries) | `server/src/services/geminiRequests.js` |
 | Retry backoff | 500ms base exponential with jitter (`0.75×`–`1.25×`) | `server/src/services/geminiRequests.js` |
-| Streaming first-chunk timeout | 10s | `server/src/services/geminiRequests.js` |
+| Streaming first-chunk timeout | 10s (20s for Strong, 30s for Max, then the fallback model) | `server/src/services/geminiRequests.js` |
 | Streaming idle timeout | 10s between provider chunks | `server/src/services/geminiRequests.js` |
 | Non-streaming attempt timeout | 45s max | `server/src/services/geminiRequests.js` |
 | Non-streaming fallback reserve | 20s (+ 1s token count reserve) | `server/src/services/geminiRequests.js` |
@@ -262,12 +267,13 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 | Optimization cache | 300 entries, 1 hour TTL (in-memory) | `server/src/services/optimizeService.js` |
 | Client Axios timeout | 60s | `client/src/api/client.js` |
 | Client SSE pre-body retries | 3 retries (2s, 4s, 8s) on `429`, `503`, or network errors | `client/src/api/client.js` |
-| Client SSE idle / max timeout | 45s idle / 90s total | `client/src/api/client.js` |
+| Client SSE idle / max timeout | 45s idle / 110s total | `client/src/api/client.js` |
 
 ### Model Behavior
 
 - **Gemini 3 and later** (`gemini-3.5-flash-lite`, `gemini-3.8-flash`) omit `temperature` to use the model's sampling defaults; older models default to `temperature: 0.4`.
-- **`maxOutputTokens`** defaults to `8192` (shared between thinking and visible output).
+- **`maxOutputTokens`** defaults to `8192`, `16384` for Strong and `32768` for Max (shared between thinking and visible output).
+- **Detail check:** if a rewrite drops a number of 10 or more, a decimal, link, email or short quoted text from the prompt, the server redoes it once when enough time remains (`server/src/utils/detailCheck.js`).
 - Truncated JSON (`FinishReason.MAX_TOKENS`) returns `502 TRUNCATED_RESPONSE`; empty output returns `502 EMPTY_RESPONSE`; invalid JSON returns `502 INVALID_JSON`.
 
 ---

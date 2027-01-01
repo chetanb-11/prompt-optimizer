@@ -30,11 +30,19 @@ function combineSignals(a, b) {
   return signals.length === 1 ? signals[0] : AbortSignal.any(signals);
 }
 
-function getThinkingConfig(model) {
+// Deeper thinking needs more output room and a longer wait for the first text.
+const THINKING = {
+  low: { level: ThinkingLevel.LOW },
+  medium: { level: ThinkingLevel.MEDIUM, maxTokens: 16384, firstChunkTimeoutMs: 20000 },
+  high: { level: ThinkingLevel.HIGH, maxTokens: 32768, firstChunkTimeoutMs: 30000 },
+};
+
+function getThinkingConfig(model, thinking) {
+  const level = THINKING[thinking]?.level;
   // Gemini 3 uses levels rather than the legacy token budget.
   switch (model.split('/').at(-1)) {
-    case 'gemini-3.5-flash-lite': return { thinkingLevel: ThinkingLevel.MINIMAL };
-    case 'gemini-3.8-flash': return { thinkingLevel: ThinkingLevel.LOW };
+    case 'gemini-3.5-flash-lite': return { thinkingLevel: level ?? ThinkingLevel.MINIMAL };
+    case 'gemini-3.8-flash': return { thinkingLevel: level ?? ThinkingLevel.LOW };
   }
   const envBudget = process.env.GEMINI_THINKING_BUDGET;
   if (envBudget !== undefined && envBudget !== '') {
@@ -50,14 +58,14 @@ function getThinkingConfig(model) {
 }
 
 function generationConfig(model, options) {
-  const thinkingConfig = getThinkingConfig(model);
+  const thinkingConfig = getThinkingConfig(model, options.thinking);
   const geminiMajor = Number(model.match(/(?:^|\/)gemini-(\d+)\b/i)?.[1] ?? 0);
   return {
     ...(thinkingConfig ? { thinkingConfig } : {}),
     // Gemini 3 and later use the model's own sampling defaults.
     ...(geminiMajor < 3 ? { temperature: options.temperature ?? 0.4 } : {}),
     // Thinking and the visible response share the output limit.
-    maxOutputTokens: options.maxTokens ?? 8192,
+    maxOutputTokens: options.maxTokens ?? THINKING[options.thinking]?.maxTokens ?? 8192,
   };
 }
 
@@ -82,6 +90,7 @@ function parseJSONResponse(text, finishReason) {
  * @param {string} userPrompt - User's input text
  * @param {object} schema - JSON schema for structured output
  * @param {object} [options] - Optional config overrides
+ * @param {'low'|'medium'|'high'} [options.thinking] - Spend more thinking on quality
  * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
  * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
@@ -157,6 +166,7 @@ export async function generateText(systemPrompt, userPrompt, options = {}) {
  * @param {Function} onChunk - Callback receiving each text chunk as it arrives
  * @param {object} [options] - Optional config overrides
  * @param {Function} [options.onReset] - Clear previously sent text before retry or fallback
+ * @param {'low'|'medium'|'high'} [options.thinking] - Spend more thinking on quality
  * @param {boolean} [options.includeModel] - Return { data, model } for cost estimation
  * @returns {Promise<object>} Parsed JSON response or result with the successful model
  */
@@ -199,7 +209,11 @@ export async function generateJSONStream(systemPrompt, userPrompt, schema, onChu
       },
       options.model || MODEL,
       combineSignals(requestSignal(), options.signal),
-      { onChunk, onReset: options.onReset }
+      {
+        onChunk,
+        onReset: options.onReset,
+        firstChunkTimeoutMs: THINKING[options.thinking]?.firstChunkTimeoutMs,
+      }
     );
 
     return response;

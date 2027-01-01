@@ -66,6 +66,11 @@ export function validateBody(rules) {
         if (rule.itemEnum && value.some(item => !rule.itemEnum.includes(item))) {
           errors.push(rule.field + ' contains an unsupported item.');
         }
+        // itemStrings maps each required text field of an item to its maximum length.
+        if (rule.itemStrings && value.some(item => Object.entries(rule.itemStrings).some(([key, maxLength]) =>
+          typeof item?.[key] !== 'string' || !item[key].trim() || item[key].length > maxLength))) {
+          errors.push(rule.field + ' contains an invalid item.');
+        }
       }
 
       // Check enum

@@ -4,12 +4,18 @@ import CopyButton from '../common/CopyButton';
 import { Lightbulb, Coins, RefreshCw, Zap, ArrowUpLeft, FlaskConical, ArrowRightLeft, GitBranch } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+const REVIEW_NOTES = {
+  improved: 'Reviewed once and improved.',
+  kept: 'Reviewed once. The first version was better, so it was kept.',
+  skipped: 'The extra review could not finish, so this is the first version. Tap Re-optimize to refine it.',
+};
+
 export default function OutputPanel() {
-  const { result, isLoading, isStreaming, streamingText, iterations, loadPrompt } = usePromptStore();
+  const { result, isLoading, isStreaming, isReviewing, streamingText, iterations, loadPrompt } = usePromptStore();
   const navigate = useNavigate();
 
   const streaming = isStreaming || isLoading;
-  if (streaming && !result) return <StreamingPreview text={streamingText} />;
+  if (streaming && !result) return <StreamingPreview text={streamingText} reviewing={isReviewing} />;
 
   if (!result) {
     return (
@@ -31,7 +37,7 @@ export default function OutputPanel() {
 
   return (
     <div className="space-y-4 animate-fade-in min-w-0">
-      {streaming && <StreamingPreview text={streamingText} />}
+      {streaming && <StreamingPreview text={streamingText} reviewing={isReviewing} />}
       {/* Optimized Prompt Card */}
       <div className="glass-card p-4 sm:p-5 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -97,6 +103,11 @@ export default function OutputPanel() {
           What Changed
         </h3>
         <ExplanationText text={latestExplanation} />
+        {!latest && REVIEW_NOTES[result.review] && (
+          <p id="review-note" className="mt-3 pt-3 border-t border-border/70 text-xs text-text-muted">
+            {REVIEW_NOTES[result.review]}
+          </p>
+        )}
       </div>
 
       {/* Token & Cost Info */}
@@ -154,7 +165,7 @@ export default function OutputPanel() {
   );
 }
 
-function StreamingPreview({ text }) {
+function StreamingPreview({ text, reviewing }) {
   return (
     <div
       className="glass-card p-4 sm:p-6 space-y-4 animate-fade-in min-w-0"
@@ -165,7 +176,9 @@ function StreamingPreview({ text }) {
           <p className="text-sm text-text-secondary flex items-center gap-2 min-w-0">
             <Zap className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
             <span role="status" className="truncate">
-              {text
+              {reviewing
+                ? 'First version ready. Reviewing it once...'
+                : text
                 ? 'Streaming response from Gemini AI...'
                 : 'Connecting to Gemini AI...'}
             </span>
@@ -177,7 +190,7 @@ function StreamingPreview({ text }) {
         <div className="bg-surface rounded-xl p-3.5 sm:p-4 border border-border min-w-0">
           <pre className="whitespace-pre-wrap break-words overflow-x-auto text-sm text-text leading-relaxed font-mono">
             {text}
-            <span className="streaming-cursor" />
+            {!reviewing && <span className="streaming-cursor" />}
           </pre>
         </div>
       ) : (

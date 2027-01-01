@@ -6,7 +6,7 @@ const MODES = [
   {
     id: 'clarity',
     label: 'Improve Clarity',
-    description: 'Remove ambiguity, add structure',
+    description: 'Make it powerful, detailed and clear',
     icon: Sparkles,
     color: 'from-blue-500 to-cyan-500',
     activeBg: 'bg-blue-500/10',

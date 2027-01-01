@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { MODE_LABELS } from '../utils/formatters';
+import { DEFAULT_STRENGTHS, STRENGTHS } from '../utils/strength';
 
 const DRAFT_KEY = 'promptforge_draft';
 const defaults = { prompt: '', context: '', mode: 'clarity', toneStyle: 'formal', preset: null };
@@ -26,6 +27,23 @@ function readDraft() {
   }
 }
 
+// Settings are kept apart from the draft, so Reset does not change them.
+const SETTINGS_KEY = 'promptforge_settings';
+
+function readSettings() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+  } catch {
+    // Use the defaults when storage is blocked or damaged.
+  }
+  const strengths = Object.fromEntries(Object.entries(DEFAULT_STRENGTHS).map(([mode, fallback]) => {
+    const choice = saved?.strengths?.[mode];
+    return [mode, STRENGTHS.some(({ id }) => id === choice) ? choice : fallback];
+  }));
+  return { strengths, allowQuestions: saved?.allowQuestions === true };
+}
+
 export function latestOptimizedText({ iterations, result }) {
   return iterations.at(-1)?.optimized ?? result?.optimized;
 }
@@ -34,6 +52,7 @@ const initialDraft = readDraft();
 const usePromptStore = create((set) => ({
   // ── Input State ───────────────────────────────────────
   ...initialDraft,
+  ...readSettings(), // strengths per mode and allowQuestions
   showContext: Boolean(initialDraft.context),
   promptWarning: null,
   contextWarning: null,
@@ -44,6 +63,7 @@ const usePromptStore = create((set) => ({
   isLoading: false,
   isScoring: false,
   isStreaming: false,
+  isReviewing: false, // The draft is complete and gets its second pass
   streamingText: '',
   activeTab: 'output', // output | diff | score
   iterations: [], // For multi-iteration optimization
@@ -52,6 +72,8 @@ const usePromptStore = create((set) => ({
   setPrompt: (prompt, promptWarning = null) => set({ prompt, promptWarning }),
   setShowContext: (showContext) => set({ showContext }),
   setMode: (mode) => set({ mode }),
+  setStrength: (strength) => set((s) => ({ strengths: { ...s.strengths, [s.mode]: strength } })),
+  setAllowQuestions: (allowQuestions) => set({ allowQuestions }),
   setToneStyle: (toneStyle) => set({ toneStyle }),
   setPreset: (preset) => set((s) => ({ preset: s.preset === preset ? null : preset })),
   setContext: (context, contextWarning = null) => set({ context, contextWarning }),
@@ -70,8 +92,9 @@ const usePromptStore = create((set) => ({
   setStreaming: (isStreaming) => set({ isStreaming }),
   appendStreamingText: (chunk) =>
     set((s) => ({ streamingText: s.streamingText + chunk })),
-  resetStreamingText: () => set({ streamingText: '' }),
-  clearStreaming: () => set({ isStreaming: false, streamingText: '' }),
+  setReviewing: (isReviewing) => set({ isReviewing }),
+  resetStreamingText: () => set({ streamingText: '', isReviewing: false }),
+  clearStreaming: () => set({ isStreaming: false, isReviewing: false, streamingText: '' }),
 
   // Load a prompt from history or template
   loadPrompt: (prompt) =>
@@ -96,6 +119,7 @@ const usePromptStore = create((set) => ({
       isLoading: false,
       isScoring: false,
       isStreaming: false,
+      isReviewing: false,
       streamingText: '',
       activeTab: 'output',
       iterations: [],
@@ -113,6 +137,15 @@ usePromptStore.subscribe((state, previous) => {
     }
   } catch {
     // Private browsing, quota limits and blocked storage still allow in-memory edits.
+  }
+});
+
+usePromptStore.subscribe(({ strengths, allowQuestions }, previous) => {
+  if (strengths === previous.strengths && allowQuestions === previous.allowQuestions) return;
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ strengths, allowQuestions }));
+  } catch {
+    // The choice still works until the page closes.
   }
 });
 

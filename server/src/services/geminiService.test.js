@@ -9,7 +9,7 @@ import { OPTIMIZE_SCHEMA, SCORE_SCHEMA, COMPARE_SCHEMA, CONVERT_SCHEMA } from '.
 
 process.env.GEMINI_API_KEY = 'offline-test';
 const { generateJSON, generateJSONStream, generateText } = await import('./geminiService.js');
-const { optimizePrompt, reOptimizeStream } = await import('./optimizeService.js');
+const { askQuestions, optimizePrompt, optimizePromptStream, reOptimizeStream } = await import('./optimizeService.js');
 
 function checkTypes(schema) {
   assert.ok(['object', 'array', 'string', 'integer', 'number', 'boolean', 'null'].includes(schema.type));
@@ -43,11 +43,11 @@ test('partial output prevents retry after a transport failure', async (t) => {
   assert.equal(calls.length, 1);
 });
 
-function start(run) {
+function start(run, path = '/score') {
   const res = new EventEmitter();
   res.setHeader = () => {};
   let pending;
-  requestDiagnostics({ method: 'POST', path: '/optimize' }, res, () => { pending = run(); });
+  requestDiagnostics({ method: 'POST', path }, res, () => { pending = run(); });
   return { res, pending };
 }
 
@@ -395,7 +395,7 @@ for (const stream of [false, true]) {
         return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
       });
 
-      const input = { prompt: kind + answered, mode: 'clarity', iteration: 2 };
+      const input = { prompt: kind + (fallback ? ' via fallback' : ' direct'), mode: 'clarity', strength: 'light', iteration: 2 };
       const run = () => stream ? reOptimizeStream(input, () => {}) : optimizePrompt(input);
       const result = await run();
       assert.deepEqual(result.tokenCount, { original: 200, optimized: 100 });
@@ -456,4 +456,176 @@ test('a dropped stream without reset support cannot replay visible text', async 
   calls[0].drop(new TypeError('terminated'));
   await assert.rejects(pending, { code: 'STREAM_INTERRUPTED' });
   assert.equal(calls.length, 1);
+});
+
+function mockRewrites(t, rewrites) {
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const request = new Request(url, init);
+    if (request.url.includes(':countTokens')) return Response.json({ totalTokens: 10 });
+    bodies.push(await request.json());
+    const rewrite = rewrites[bodies.length - 1];
+    if (!rewrite) return Response.json({ error: { code: 400 } }, { status: 400 });
+    return geminiResponse(request.url.includes('stream'), JSON.stringify({ optimized: rewrite, explanation: 'e' }));
+  });
+  return bodies;
+}
+
+const thinkingOf = body => body.generationConfig.thinkingConfig.thinkingLevel;
+const systemOf = body => JSON.stringify(body.systemInstruction);
+const sentTo = body => JSON.stringify(body.contents);
+
+test('each mode starts at its own strength when none is sent', async t => {
+  const bodies = mockRewrites(t, ['a', 'b', 'c', 'd']);
+  const clarity = await optimizePrompt({ prompt: 'default strength', mode: 'clarity' });
+  const concise = await optimizePrompt({ prompt: 'default strength', mode: 'concise' });
+  const tone = await optimizePrompt({ prompt: 'default strength', mode: 'tone', toneStyle: 'formal' });
+  assert.deepEqual([clarity.strength, concise.strength, tone.strength], ['strong', 'light', 'light']);
+  // Strong uses a second pass, Light does not.
+  assert.deepEqual(bodies.map(thinkingOf), ['MEDIUM', 'MEDIUM', 'MINIMAL', 'MINIMAL']);
+  assert.deepEqual([clarity.review, concise.review], ['improved', undefined]);
+});
+
+test('Max thinks harder on the draft and gets one review', async t => {
+  const bodies = mockRewrites(t, ['draft', 'final', 'never']);
+  const result = await optimizePrompt({ prompt: 'max strength', mode: 'concise', strength: 'max' });
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies.map(thinkingOf), ['HIGH', 'MEDIUM']);
+  assert.equal(bodies[0].generationConfig.maxOutputTokens, 32768);
+  assert.match(systemOf(bodies[0]), /STRENGTH: MAX/);
+  assert.equal(result.optimized, 'final');
+});
+
+test('the review sees the draft and swaps in only after it is complete', async t => {
+  const bodies = mockRewrites(t, ['first draft', 'better version']);
+  const events = [];
+  const result = await optimizePromptStream({ prompt: 'swap check', mode: 'clarity' },
+    text => events.push(text), { onReset: () => events.push('reset'), onReview: () => events.push('review') });
+  assert.equal(result.optimized, 'better version');
+  assert.match(sentTo(bodies[1]), /swap check.*DRAFT:.*first draft/);
+  assert.match(systemOf(bodies[1]), /SECOND PASS/);
+  assert.deepEqual(events, ['first draft', 'review']);
+});
+
+test('the review is told which details the draft lost', async t => {
+  const bodies = mockRewrites(t, ['Plan a trip', 'Plan a trip for Rs 12,000 over 15 days']);
+  const result = await optimizePrompt({ prompt: 'trip, 12000 rupees, 15 days', mode: 'clarity' });
+  assert.equal(result.optimized, 'Plan a trip for Rs 12,000 over 15 days');
+  assert.match(sentTo(bodies[1]), /LEFT OUT.*12000.*15/);
+});
+
+test('a review that loses a detail, or makes a concise prompt longer, is not used', async t => {
+  mockRewrites(t, ['Write 250 words', 'Write an essay', 'Short', 'Much longer than before']);
+  const lost = await optimizePrompt({ prompt: 'essay of 250 words', mode: 'clarity' });
+  assert.deepEqual([lost.optimized, lost.review], ['Write 250 words', 'kept']);
+  const longer = await optimizePrompt({ prompt: 'shorten this', mode: 'concise', strength: 'strong' });
+  assert.deepEqual([longer.optimized, longer.review], ['Short', 'kept']);
+});
+
+test('a failed review keeps the draft and lets the next try review again', async t => {
+  const rewrites = ['draft', undefined, 'second draft', 'final'];
+  mockRewrites(t, rewrites);
+  const input = { prompt: 'failed review', mode: 'clarity' };
+  const first = await optimizePrompt(input);
+  assert.deepEqual([first.optimized, first.review], ['draft', 'skipped']);
+  const second = await optimizePrompt(input);
+  assert.deepEqual([second.optimized, second.review], ['final', 'improved']);
+  assert.equal((await optimizePrompt(input)).optimized, 'final');
+});
+
+test('Light runs again only to restore lost details', async t => {
+  const bodies = mockRewrites(t, ['Use 250 words', 'Short essay', 'Essay, 300 words']);
+  const run = prompt => optimizePrompt({ prompt, mode: 'clarity', strength: 'light' });
+  assert.equal((await run('essay 250 words')).optimized, 'Use 250 words');
+  assert.equal(bodies.length, 1);
+  assert.equal((await run('essay 300 words')).optimized, 'Essay, 300 words');
+  assert.equal(bodies.length, 3);
+  assert.doesNotMatch(systemOf(bodies[0]), /EXPERT PLAYBOOKS/);
+});
+
+test('Re-optimize is one call and ignores old answers', async t => {
+  const bodies = mockRewrites(t, ['refined', 'never']);
+  const result = await reOptimizeStream({
+    prompt: 'refine once', mode: 'clarity', iteration: 2, answers: [{ question: 'q', answer: 'secret answer' }],
+  }, () => {});
+  assert.equal(result.optimized, 'refined');
+  assert.equal(bodies.length, 1);
+  assert.doesNotMatch(sentTo(bodies[0]), /secret answer/);
+});
+
+test('answers are requirements, are checked for loss and change the cached result', async t => {
+  const bodies = mockRewrites(t, ['A quiz', 'A quiz for 45 students', 'plain', 'plain reviewed']);
+  const input = { prompt: 'make a quiz', mode: 'clarity' };
+  const answered = await optimizePrompt({ ...input, answers: [{ question: 'How many?', answer: '45 students' }] });
+  assert.equal(answered.optimized, 'A quiz for 45 students');
+  assert.match(systemOf(bodies[0]), /From your answers:/);
+  assert.match(sentTo(bodies[0]), /45 students/);
+  assert.match(sentTo(bodies[1]), /LEFT OUT.*45/);
+  assert.equal((await optimizePrompt(input)).optimized, 'plain reviewed');
+  assert.doesNotMatch(systemOf(bodies[2]), /From your answers:/);
+});
+
+test('the review is skipped when too little time is left, and optimizing gets 75 seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  for (const [elapsed, calls] of [[54000, 1], [50000, 2]]) {
+    let sent = 0;
+    t.mock.method(globalThis, 'fetch', async url => {
+      if (String(url.url ?? url).includes(':countTokens')) return Response.json({ totalTokens: 10 });
+      sent++;
+      return geminiResponse(true, JSON.stringify({ optimized: 'v' + sent, explanation: 'e' }));
+    });
+    const { res, pending } = start(() => optimizePromptStream(
+      { prompt: 'late ' + elapsed, mode: 'clarity' },
+      // The draft arrives late in the request.
+      () => { const end = Date.now() + elapsed; t.mock.timers.setTime(end); }, {}
+    ), '/optimize');
+    const result = await pending;
+    assert.equal(sent, calls);
+    assert.equal(result.optimized, 'v' + calls);
+    res.emit('finish');
+  }
+});
+
+test('a stalled review gives up in time and returns the draft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(performance, 'now', () => Date.now());
+  let sent = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url.url ?? url).includes(':countTokens')) return Response.json({ totalTokens: 10 });
+    return ++sent === 1 ? geminiResponse(true, '{"optimized":"draft","explanation":"e"}') : new Promise(() => {});
+  });
+  const { res, pending } = start(() => optimizePromptStream({ prompt: 'stalled review', mode: 'clarity' }, () => {}, {}), '/optimize');
+  while (sent < 2) await setImmediate();
+  for (let i = 0; i < 40; i++) {
+    t.mock.timers.tick(1000);
+    await setImmediate();
+  }
+  const result = await pending;
+  assert.deepEqual([result.optimized, result.review], ['draft', 'skipped']);
+  res.emit('finish');
+});
+
+test('questions are cleaned, limited and may be empty', async t => {
+  const replies = [
+    { questions: [
+      { question: ' Who is it for? ', options: ['Kids', 'Kids', ' ', 'Adults', 'Teens', 'Teachers', 'Extra'] },
+      { question: '', options: ['x'] }, { question: 'Two?', options: 'bad' }, { question: 'Three?', options: [] },
+      { question: 'Four?', options: [] },
+    ] },
+    { questions: [] },
+  ];
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    bodies.push(await new Request(url, init).json());
+    return geminiResponse(true, JSON.stringify(replies[bodies.length - 1]));
+  });
+  const { questions } = await askQuestions({ prompt: 'make an app', mode: 'clarity', context: 'for school' });
+  assert.deepEqual(questions, [
+    { question: 'Who is it for?', options: ['Kids', 'Adults', 'Teens', 'Teachers'] },
+    { question: 'Two?', options: [] }, { question: 'Three?', options: [] },
+  ]);
+  assert.match(sentTo(bodies[0]), /for school.*make an app/);
+  assert.equal(thinkingOf(bodies[0]), 'LOW');
+  assert.deepEqual(await askQuestions({ prompt: 'clear prompt', mode: 'clarity' }), { questions: [] });
 });

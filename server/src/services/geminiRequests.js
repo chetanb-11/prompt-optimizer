@@ -123,7 +123,7 @@ async function attemptGeneration(apiFn, primaryModel, signal, stream) {
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted();
     const isFallback = model !== primaryModel;
-    const timeoutMs = stream ? FIRST_CHUNK_TIMEOUT_MS
+    const timeoutMs = stream ? (stream.firstChunkTimeoutMs ?? FIRST_CHUNK_TIMEOUT_MS)
       : Math.min(NON_STREAM_TIMEOUT_MS, (isFallback ? deadline : primaryDeadline) - performance.now());
     let sentText = false;
     const onText = stream && (delta => {
@@ -147,7 +147,9 @@ async function attemptGeneration(apiFn, primaryModel, signal, stream) {
       const timedOut = !status && error?.name === 'TimeoutError';
       const canReplay = !sentText || typeof stream.onReset === 'function';
       const retryable = !isFallback && attempt < MAX_ATTEMPTS &&
-        (dropped || [429, 500, 503, 504].includes(status) || (timedOut && stream));
+        (dropped || [429, 500, 503, 504].includes(status) ||
+          // After a long thinking wait, the fallback is a better use of the remaining time.
+          (timedOut && stream && !stream.firstChunkTimeoutMs));
       const delay = retryable ? Math.round(BASE_DELAY_MS * 2 ** (attempt - 1) * (0.75 + Math.random() * 0.5)) : 0;
       const retry = retryable && (stream || performance.now() + delay < primaryDeadline);
       const canFallback = model !== FALLBACK_MODEL &&
