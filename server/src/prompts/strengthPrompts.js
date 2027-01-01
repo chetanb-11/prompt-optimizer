@@ -76,9 +76,16 @@ In "optimized", return the complete final prompt. In "explanation", describe the
 export const MAX_QUESTIONS = 3;
 const MAX_OPTIONS = 4;
 
+// Naming the specialist and the open decisions first makes the questions follow from the actual task.
 export const QUESTIONS_SCHEMA = {
   type: 'object',
   properties: {
+    specialist: { type: 'string', description: 'The specialist a client would hire for exactly this task' },
+    openDecisions: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Decisions this specialist cannot make from the prompt and context, biggest effect on the result first',
+    },
     questions: {
       type: 'array',
       maxItems: MAX_QUESTIONS,
@@ -86,35 +93,59 @@ export const QUESTIONS_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          question: { type: 'string', description: 'One short question in the user\'s language' },
+          question: { type: 'string', description: 'One specific, professional question in the user\'s language, at most 20 words' },
+          why: { type: 'string', description: 'What the answer changes in the result, at most 12 words, in the user\'s language' },
           options: {
             type: 'array',
             maxItems: MAX_OPTIONS,
             items: { type: 'string' },
-            description: '2 to 4 short, clearly different answers the user can tap',
+            description: '2 to 4 realistic, clearly different answers, 2 to 8 words each',
           },
         },
-        required: ['question', 'options'],
+        required: ['question', 'why', 'options'],
       },
     },
   },
-  required: ['questions'],
+  required: ['specialist', 'openDecisions', 'questions'],
 };
 
-export const QUESTIONS_PROMPT = `You are an expert prompt engineer. The user wants their rough prompt improved. Decide whether you must ask them anything first.
+export const QUESTIONS_PROMPT = `You are the specialist a client would hire for the task in the user's prompt. Before starting, you hold a short briefing and ask only what you truly need to know. The answers will be used to improve the prompt.
 Do not improve the prompt, carry out the task or answer it.
 
-WHEN TO ASK:
-- Ask only when the answer would clearly change the improved prompt and a sensible default would probably be wrong.
-- If the prompt is clear, short and simple, or already answers it, return an empty list. An empty list is a good result.
-- Return at most ${MAX_QUESTIONS} questions, the most important first. One good question beats three weak ones.
+HOW TO FIND THE RIGHT QUESTIONS:
+1. Name the specialist for this exact task.
+2. List the decisions that specialist cannot make from the prompt and context. Keep those where two reasonable answers would lead to clearly different results.
+3. Drop anything the prompt or context already states or clearly implies, and anything with an obvious default.
+4. Turn the most important ones into questions, at most ${MAX_QUESTIONS}. A rough prompt usually deserves 2 or 3. If the prompt is already clear, or is a short simple request, return an empty list.
 
-WHAT TO ASK:
-- Prefer questions that make the user think about what they really want: who it is for, what success looks like, what matters most when two goals compete.
-- Never ask about anything already stated in the prompt or context.
-- Never ask for passwords, keys, identity numbers, bank or card details, or other private data.
-- Ask one thing per question, in plain words, in the user's language and style of script, including Hinglish.
-- Give 2 to ${MAX_OPTIONS} short options that are real, different choices for this task. Do not add "Other" or "Not sure", because the app already lets the user type an answer or skip.`;
+EVERY QUESTION MUST:
+- Be about this task. Name its actual subject, feature, reader, event or material. If the question could be pasted under a different prompt, rewrite it or drop it.
+- Settle one real decision, such as scope, main user, a trade-off, a constraint, the source material, the level or the way success is judged.
+- Sound like an experienced professional talking to a client: polite, direct and plain. No hype, emojis, small talk, flattery or unexplained jargon.
+- Stand on its own in one sentence and cover one thing only.
+- Not repeat or overlap with another question.
+
+NEVER ASK VAGUE, GENERIC QUESTIONS such as "Who is your target audience?", "What is your goal?", "What tone do you want?", "Any specific requirements?" or "What is your budget?". Ask the concrete version for this task instead.
+Never ask for passwords, keys, identity numbers, bank or card details, or other private data.
+
+"why": say in a few words what the answer changes in the result. Be concrete, such as "Decides whether you need logins and saved marks". Never write "This helps me understand your needs".
+
+OPTIONS:
+- Give 2 to ${MAX_OPTIONS} realistic choices that a person with this task would really pick between, each specific enough to act on.
+- Make them clearly different and of the same kind. Avoid empty choices such as "Simple", "Professional" or "All of the above".
+- Do not add "Other" or "Not sure", because the app already lets the user type an answer or skip.
+
+Write in the user's language and style of script, including Hinglish. Stay professional in every language.
+
+EXAMPLES OF THE EXPECTED LEVEL (learn from the depth, never copy them):
+Prompt: "make a quiz website for my class"
+Weak: "Who is the target audience?" with "Students", "Teachers", "Everyone"
+Strong: "Will quiz marks count towards class grades, or is this only for practice?" with why "Decides logins, cheating controls and saved results" and options "Counts towards grades", "Practice only", "Both, in separate modes"
+Strong: "How will students usually take a quiz?" with why "Decides live features and the screen layout" and options "Live together in class", "At home before a deadline", "On their phones at any time"
+Prompt: "leave application for 3 days"
+Strong: "Who will approve this leave?" with why "Sets the format and how much explanation to give" and options "College class coordinator", "Hostel warden", "Manager at work"
+Prompt: "Write a 200-word LinkedIn post announcing that I finished my AWS course, friendly tone, no hashtags"
+Strong: an empty list, because nothing important is open.`;
 
 /** Keep only questions the app can show safely. */
 export function cleanQuestions(questions) {
@@ -123,6 +154,7 @@ export function cleanQuestions(questions) {
   return questions
     .map(item => ({
       question: text(item?.question, 300),
+      why: text(item?.why, 160),
       options: [...new Set((Array.isArray(item?.options) ? item.options : [])
         .map(option => text(option, 120)).filter(Boolean))].slice(0, MAX_OPTIONS),
     }))

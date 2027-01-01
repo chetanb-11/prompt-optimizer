@@ -230,7 +230,7 @@ function startOptimizationStream(path, data, { onChunk, onReset, onReview, onDon
   return controller;
 }
 
-const QUESTIONS_TIMEOUT_MS = 20000;
+const QUESTIONS_TIMEOUT_MS = 30000; // The server stops after 25 seconds.
 
 /** Ask what is unclear. Questions are optional, so this never retries or shows its own errors. */
 export async function fetchQuestions({ prompt, mode, context }, signal) {
