@@ -71,7 +71,7 @@ export default function QuestionsCard({ items, answers, onAnswer, onContinue, on
               onChange={event => onAnswer(index, { text: event.target.value, typed: true })}
               aria-label={`Your own answer: ${question}`}
               placeholder="Or type your own answer"
-              className="w-full min-h-[44px] bg-surface rounded-xl border border-border px-3.5 text-base sm:text-sm text-text placeholder-text-dim focus:border-primary/50"
+              className="w-full min-h-[44px] bg-surface rounded-xl border border-control px-3.5 text-base sm:text-sm text-text placeholder-text-dim focus:border-primary/50"
             />
           </fieldset>
         );
@@ -81,7 +81,7 @@ export default function QuestionsCard({ items, answers, onAnswer, onContinue, on
           type="submit"
           id="answer-questions"
           disabled={answered === 0}
-          className="flex-1 sm:flex-none min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          className="flex-1 sm:flex-none min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm btn-primary disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
         >
           <Wand2 className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
           Use my answers

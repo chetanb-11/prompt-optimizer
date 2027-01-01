@@ -9,7 +9,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://fonts.**', route => route.abort());
 });
 
-test('the main choices fit on the first phone screen', async ({ page }) => {
+const returning = page => page.addInitScript(() => localStorage.setItem('promptforge_history', JSON.stringify([{
+  id: '1', original: 'a', optimized: 'b', mode: 'clarity', tags: [], timestamp: new Date().toISOString(),
+}])));
+
+test('the main choices fit on the first phone screen for a returning user', async ({ page }) => {
+  await returning(page);
   await page.goto('/');
   for (const id of ['prompt-input', 'mode-tone', 'strength-max', 'allow-questions', 'optimize-btn']) {
     await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });

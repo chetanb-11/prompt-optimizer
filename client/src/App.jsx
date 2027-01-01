@@ -10,6 +10,7 @@ const Templates = lazy(() => import('./pages/Templates'));
 const ChainBuilderPage = lazy(() => import('./pages/ChainBuilderPage'));
 const ABTesting = lazy(() => import('./pages/ABTesting'));
 const Analytics = lazy(() => import('./pages/Analytics'));
+const Welcome = lazy(() => import('./pages/Welcome'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function isChunkLoadError(error) {
@@ -85,6 +86,17 @@ export default function App() {
     const baseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/api\/?$/, '');
     fetch(`${baseUrl}/healthz`).catch(() => {});
   }, []);
+
+  // The page people get as a shared link has no app menu around it.
+  if (location.pathname.replace(/\/$/, '') === '/welcome') {
+    return (
+      <RouteErrorBoundary resetKey={location.pathname}>
+        <Suspense fallback={<PageLoader />}>
+          <Welcome />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  }
 
   return (
     <Layout>

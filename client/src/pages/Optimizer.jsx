@@ -14,9 +14,17 @@ import PromptScoreCard from '../components/prompt/PromptScoreCard';
 import { Wand2, Target, RefreshCw, Loader2, RotateCcw, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+const EXAMPLES = [
+  { label: 'Quiz website', prompt: 'make a quiz website for my class' },
+  { label: 'Leave application', prompt: 'leave application for 3 days for my sister\'s wedding' },
+  { label: 'Study plan', prompt: 'study plan for my exams, 15 days left, 4 subjects, weak in maths' },
+];
+
 export default function Optimizer() {
   const store = usePromptStore();
-  const { addEntry } = useHistoryStore();
+  const { addEntry, history } = useHistoryStore();
+  // Decided once, so the page does not jump when the first result is saved.
+  const [firstVisit] = useState(() => history.length === 0);
   const { trackOptimization, trackScore } = useAnalyticsStore();
 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -257,31 +265,54 @@ export default function Optimizer() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto min-w-0">
-      {/* Phones already show the app name in the top bar */}
-      <div className="max-sm:sr-only">
-        <h1 className="text-xl sm:text-2xl font-bold text-text tracking-tight flex items-center gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
-            <Wand2 className="w-5 h-5 text-white" />
-          </div>
-          <span>Prompt Optimizer</span>
-        </h1>
-        <p className="text-xs sm:text-sm text-text-muted mt-1 ml-0 sm:ml-[52px]">
-          Turn a rough idea into a prompt that gets better answers
-        </p>
-      </div>
+      {firstVisit ? (
+        <div className="max-w-2xl pt-1 sm:pt-2">
+          <h1 className="text-[2rem] sm:text-[2.5rem] font-bold text-text tracking-tight leading-[1.1] text-balance">
+            Turn a rough idea into a powerful prompt
+          </h1>
+          <p className="mt-3 text-base text-text-secondary leading-relaxed">
+            Adds what an expert would ask for, and protects the details you gave.
+          </p>
+        </div>
+      ) : (
+        // Phones already show the app name in the top bar.
+        <div className="max-sm:sr-only">
+          <h1 className="text-2xl font-bold text-text tracking-tight flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
+              <Wand2 className="w-5 h-5 text-white" />
+            </div>
+            <span>Prompt Optimizer</span>
+          </h1>
+          <p className="text-sm text-text-muted mt-1 ml-[52px]">
+            Turn a rough idea into a prompt that gets better answers
+          </p>
+        </div>
+      )}
 
       {/* Input Section */}
       <PromptInput onSubmit={startOptimize} />
 
-      {/* Mode & Preset Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 min-w-0 space-y-5">
-          <OptimizationModes />
-          <StrengthControl />
+      {firstVisit && (
+        <div role="group" aria-label="Example prompts" className="flex flex-wrap items-center gap-2 -mt-2">
+          <span className="text-xs text-text-muted">Try:</span>
+          {EXAMPLES.map(({ label, prompt }) => (
+            <button
+              key={label}
+              type="button"
+              disabled={busy}
+              onClick={() => store.setPrompt(prompt)}
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 rounded-full border border-border-light text-xs font-medium text-text-secondary hover:text-text hover:bg-surface transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="min-w-0">
-          <PresetSelector />
-        </div>
+      )}
+
+      <div className="space-y-5">
+        <OptimizationModes />
+        <StrengthControl />
+        <PresetSelector />
       </div>
 
       {/* Action Buttons */}
@@ -293,7 +324,7 @@ export default function Optimizer() {
           type="button"
           onClick={startOptimize}
           disabled={busy || !store.prompt.trim()}
-          className="flex-1 sm:flex-none min-h-[44px] px-5 sm:px-8 py-2.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer whitespace-nowrap"
+          className="flex-1 sm:flex-none min-h-[44px] px-5 sm:px-8 py-2.5 rounded-xl font-semibold text-sm btn-primary disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer whitespace-nowrap"
           id="optimize-btn"
         >
           {store.isLoading && activeAction !== 'refine' ? (

@@ -87,7 +87,7 @@ export default function ChainBuilder() {
   return (
     <div className="space-y-6 min-w-0">
       {/* Prompt Input */}
-      <div className="glass-card p-1 glow-purple">
+      <div className="glass-card border-control p-1 glow-purple">
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -128,7 +128,7 @@ export default function ChainBuilder() {
                       onChange={(e) => changeStep(index, e.target.value)}
                       disabled={loading}
                       aria-label={`Step ${index + 1} optimization mode`}
-                      className="w-full min-h-[44px] sm:min-h-[40px] bg-surface border border-border rounded-xl pl-3 pr-8 py-2 text-sm text-text focus:border-primary/50 transition-colors appearance-none cursor-pointer truncate disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="w-full min-h-[44px] sm:min-h-[40px] bg-surface border border-control rounded-xl pl-3 pr-8 py-2 text-sm text-text focus:border-primary/50 transition-colors appearance-none cursor-pointer truncate disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       {AVAILABLE_STEPS.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -206,7 +206,7 @@ export default function ChainBuilder() {
         type="button"
         onClick={handleExecute}
         disabled={loading || !prompt.trim() || steps.length === 0}
-        className="w-full min-h-[48px] py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-accent to-primary text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+        className="w-full min-h-[48px] py-3 rounded-xl font-semibold text-sm btn-primary disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
         id="execute-chain-btn"
       >
         {loading ? (

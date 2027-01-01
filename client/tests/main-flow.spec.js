@@ -14,12 +14,18 @@ async function mockResults(page) {
   await page.route('**/api/score', route => route.fulfill({ json: { overall: 8, scores: {} } }));
 }
 
+async function openOptions(page) {
+  const toggle = page.locator('#more-options');
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.tap();
+}
+
 async function fillDraft(page) {
   await page.locator('#prompt-input').fill(result.original);
   await page.getByRole('button', { name: 'Context', exact: true }).tap();
   await page.locator('#context-input').fill('Include examples');
   await page.locator('#mode-tone').tap();
   await page.getByRole('button', { name: 'Technical', exact: true }).tap();
+  await openOptions(page);
   await page.locator('#preset-claude').tap();
 }
 
@@ -104,6 +110,7 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
         visualViewport.dispatchEvent(new Event('resize'));
       });
       await expect(bar).toHaveCSS('position', 'sticky');
+      await openOptions(page);
       await page.locator('#preset-beginner').tap();
       await optimize.tap();
       await expect(page.locator('#results-heading')).toBeInViewport();

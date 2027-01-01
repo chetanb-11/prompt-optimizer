@@ -213,7 +213,7 @@ export default function TemplateGallery() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search templates..."
             aria-label="Search templates"
-            className="w-full min-h-[44px] bg-surface border border-border rounded-xl px-4 pr-11 py-2.5 text-sm text-text placeholder-text-dim focus:border-primary/50 transition-colors"
+            className="w-full min-h-[44px] bg-surface border border-control rounded-xl px-4 pr-11 py-2.5 text-sm text-text placeholder-text-dim focus:border-primary/50 transition-colors"
             id="template-search"
           />
           {searchQuery && (
@@ -286,7 +286,7 @@ export default function TemplateGallery() {
                   </div>
                 </div>
 
-                <pre className={`text-xs text-text-secondary font-mono bg-surface rounded-lg p-3 mb-2 whitespace-pre-wrap break-words overflow-x-auto border border-border leading-relaxed ${isExpanded ? 'max-h-72' : 'max-h-28'} overflow-y-auto`}>
+                <pre tabIndex={0} aria-label={`${t.title} template text`} role="region" className={`text-xs text-text-secondary font-mono bg-surface rounded-lg p-3 mb-2 whitespace-pre-wrap break-words overflow-x-auto border border-border leading-relaxed ${isExpanded ? 'max-h-72' : 'max-h-28'} overflow-y-auto`}>
                   {isExpanded || !isLong ? t.prompt : `${t.prompt.substring(0, 200)}...`}
                 </pre>
 

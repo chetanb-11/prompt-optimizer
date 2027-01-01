@@ -102,7 +102,7 @@ export default function FormatConverter({ initialPrompt = '' }) {
         type="button"
         onClick={handleConvert}
         disabled={loading || !prompt.trim()}
-        className="w-full min-h-[48px] py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+        className="w-full min-h-[48px] py-3 rounded-xl font-semibold text-sm btn-primary disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
         id="convert-btn"
       >
         {loading ? (

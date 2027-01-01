@@ -150,10 +150,12 @@ export default function Dashboard() {
               <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-4">
                 Mode Usage
               </h3>
-              <div className="w-full min-w-0 h-[200px]">
+              {/* "Most Used Modes" gives the same numbers as text. */}
+              <div aria-hidden="true" className="w-full min-w-0 h-[200px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
+                  <PieChart accessibilityLayer={false}>
                     <Pie
+                      rootTabIndex={-1}
                       data={modeData}
                       cx="50%"
                       cy="50%"

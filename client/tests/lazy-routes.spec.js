@@ -32,7 +32,7 @@ test('opening each page works and Analytics loads on demand', async ({ page }) =
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Prompt Optimizer' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Turn a rough idea into a powerful prompt' })).toBeVisible();
   await expect(page.locator('#prompt-input')).toBeVisible();
   expect(initialScripts.some((url) => /Analytics|recharts/i.test(url))).toBe(false);
 

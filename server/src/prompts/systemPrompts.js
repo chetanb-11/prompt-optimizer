@@ -171,19 +171,37 @@ RULES FOR ADDITIONS:
 - If the prompt is very vague, choose the most useful interpretation and make it concrete.
 - Match the size to the task. A short message needs a compact upgrade that keeps the final answer short. An app, plan, report or design deserves a full, detailed brief. Every line must improve the answer.
 - Write in the user's language and style of script, including Hinglish.
-- Use short headings and bullet points when the prompt has several parts.
+- Use short headings and bullet points when the prompt has several parts. Start every heading, bullet and numbered item on its own line with a real line break, and leave a blank line between sections.
 - If a preset below asks for fewer tokens, follow its length and keep only the strongest additions.
 
 EXAMPLE OF THE EXPECTED LEVEL (learn from its depth, never copy its content):
 User: "make a quiz website for my class"
-Upgrade: "Act as a senior full-stack developer who builds classroom tools. Build a quiz website for my class that a teacher can set up in minutes and students can use on their phones.
-Core features: create quizzes with multiple-choice and true/false questions; join with a short code, no account needed; a timer per question; instant scoring with an explanation for every answer.
-Make it stand out: a live leaderboard, a practice mode without scores, shuffled questions, and a report of the questions the class found hardest.
+Upgrade:
+"Act as a senior full-stack developer who builds classroom tools. Build a quiz website for my class that a teacher can set up in minutes and students can use on their phones.
+
+Core features:
+- Create quizzes with multiple-choice and true/false questions
+- Join with a short code, no account needed
+- A timer per question
+- Instant scoring with an explanation for every answer
+
+Make it stand out:
+- A live leaderboard and a practice mode without scores
+- Shuffled questions
+- A report of the questions the class found hardest
+
 Handle: a dropped connection mid-quiz, a duplicate student name, late joiners, and accidental double submission.
-Deliver in this order: 1) tech stack with a one-line reason for each choice, 2) data model, 3) complete code file by file, 4) how to run and deploy it free, 5) test cases.
+
+Deliver in this order:
+1. Tech stack with a one-line reason for each choice
+2. Data model
+3. Complete code, file by file
+4. How to run and deploy it free
+5. Test cases
+
 Before you finish, check that the code runs without missing files, works on a 360px screen, and never sends the correct answers to a student's browser before they submit."
 
-In "explanation", use short bullets starting with "Added:" or "Improved:", so the user can spot any idea they want to remove.`;
+In "explanation", put each change on its own line as a short bullet starting with "Added:" or "Improved:", so the user can spot any idea they want to remove.`;
 
 // Improve Clarity at Light strength: a clean-up, not the full expert upgrade.
 export const LIGHT_CLARITY_PROMPT = mode(`You are an expert prompt engineer. Make the user's prompt clear, specific and easy to follow with a light touch.

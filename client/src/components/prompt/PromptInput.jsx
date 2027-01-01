@@ -93,7 +93,7 @@ export default function PromptInput({ onSubmit }) {
   return (
     <div className="space-y-3 min-w-0">
       {/* Main Prompt Input */}
-      <div className="glass-card p-1 glow-blue min-w-0">
+      <div className="glass-card border-control p-1 glow-blue min-w-0">
         <div className="relative">
           <textarea
             ref={textareaRef}
@@ -238,7 +238,7 @@ export default function PromptInput({ onSubmit }) {
             aria-describedby={contextWarning ? 'context-truncation-warning' : undefined}
             placeholder="Paste additional context or drop a .txt, .md, .csv, .json, or .pdf file here..."
             rows={3}
-            className="w-full bg-surface rounded-lg border border-border field-sizing-content min-h-20 max-h-[35dvh] p-3 text-base sm:text-sm text-text placeholder-text-dim focus:border-primary/50 resize-none disabled:opacity-60"
+            className="w-full bg-surface rounded-lg border border-control field-sizing-content min-h-20 max-h-[35dvh] p-3 text-base sm:text-sm text-text placeholder-text-dim focus:border-primary/50 resize-none disabled:opacity-60"
           />
           {contextWarning && (
             <div

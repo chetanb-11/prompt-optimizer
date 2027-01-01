@@ -81,6 +81,7 @@ client/
     │   ├── ChainBuilderPage.jsx # /chain (lazy)
     │   ├── ABTesting.jsx        # /testing (lazy; tabs for A/B Testing & Format Converter)
     │   ├── Analytics.jsx        # /analytics (lazy; brings in Recharts)
+    │   ├── Welcome.jsx          # /welcome landing page (lazy, outside the app layout)
     │   └── NotFound.jsx         # * catch-all 404 page (lazy)
     ├── components/
     │   ├── analytics/Dashboard.jsx

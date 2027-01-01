@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import usePromptStore from '../../store/promptStore';
-import { MessageSquare, Bot, Gauge, BookOpen, Sparkles } from 'lucide-react';
+import { MessageSquare, Bot, Gauge, BookOpen, ChevronDown, Sparkles } from 'lucide-react';
 
 const PRESETS = [
   { id: 'chatgpt', label: 'ChatGPT', icon: MessageSquare, desc: 'Optimized for ChatGPT conventions' },
@@ -13,14 +14,31 @@ export default function PresetSelector() {
   const { preset, setPreset, isLoading } = usePromptStore();
 
   const selected = PRESETS.find(p => p.id === preset);
+  const [open, setOpen] = useState(Boolean(preset));
 
   return (
-    <div className="space-y-3" role="group" aria-labelledby="preset-heading">
-      <p
-        id="preset-heading"
-        className="text-xs font-semibold text-text-secondary uppercase tracking-wider"
+    <div>
+      <button
+        type="button"
+        id="more-options"
+        aria-expanded={open}
+        aria-controls="more-options-panel"
+        onClick={() => setOpen(!open)}
+        className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] text-xs font-semibold text-text-secondary hover:text-text cursor-pointer"
       >
-        Preset <span className="text-text-muted font-normal normal-case">(optional)</span>
+        <ChevronDown className={`w-4 h-4 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        More options
+        {!open && selected && <span className="font-medium text-accent-light">· Preset: {selected.label}</span>}
+      </button>
+      <div
+        id="more-options-panel"
+        hidden={!open}
+        className="space-y-3 pt-2"
+        role="group"
+        aria-labelledby="preset-heading"
+      >
+      <p id="preset-heading" className="text-xs text-text-secondary">
+        Which AI will you paste this into? <span className="text-text-muted">Optional</span>
       </p>
 
       <div className="flex flex-wrap gap-2">
@@ -54,6 +72,7 @@ export default function PresetSelector() {
           {selected.desc}
         </p>
       )}
+      </div>
     </div>
   );
 }

@@ -94,7 +94,7 @@ export default function ABTestPanel({ initialPrompt = '' }) {
               value={mode}
               onChange={(e) => setMode(e.target.value)}
               disabled={loading}
-              className="min-h-[44px] sm:min-h-[38px] bg-surface border border-border rounded-xl pl-3 pr-9 py-2 text-sm text-text focus:border-primary/50 appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="min-h-[44px] sm:min-h-[38px] bg-surface border border-control rounded-xl pl-3 pr-9 py-2 text-sm text-text focus:border-primary/50 appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {MODES.map((m) => (
                 <option key={m.id} value={m.id}>{m.label}</option>
@@ -120,7 +120,7 @@ export default function ABTestPanel({ initialPrompt = '' }) {
                 onClick={() => setVariantCount(n)}
                 className={`w-11 h-11 sm:w-9 sm:h-9 rounded-lg text-sm font-medium transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                   variantCount === n
-                    ? 'bg-primary text-white'
+                    ? 'bg-primary-hover text-white'
                     : 'bg-surface text-text-secondary hover:bg-surface-hover border border-border'
                 }`}
               >
@@ -134,7 +134,7 @@ export default function ABTestPanel({ initialPrompt = '' }) {
           type="button"
           onClick={handleGenerate}
           disabled={loading || !prompt.trim()}
-          className="w-full sm:w-auto sm:ml-auto min-h-[44px] px-6 py-2.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-primary to-accent text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          className="w-full sm:w-auto sm:ml-auto min-h-[44px] px-6 py-2.5 rounded-xl font-semibold text-sm btn-primary disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           id="generate-variants-btn"
         >
           {loading ? (

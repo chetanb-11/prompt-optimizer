@@ -25,6 +25,7 @@ Enter a prompt, pick an optimization mode (and optional preset or context), and 
 - **5 Optional Presets** — ChatGPT, Claude, Gemini, API Efficient, Beginner
 - **Strength** — Light, Strong or Max, remembered per mode (Clarity, Reasoning and System Prompt start at Strong; Concise and Tone at Light). Strong and Max review the first version once and keep whichever is better
 - **Allow questions** — Off by default. When on, asks up to 3 optional questions first, only if the prompt is unclear
+- **Landing page** — `/welcome` explains PromptForge to people you share it with and passes their idea to the optimizer
 - **Prompt Scoring** — 4-dimension evaluation (clarity 30%, specificity 30%, completeness 25%, token efficiency 15%) with actionable suggestions
 - **Diff View** — Side-by-side and inline word-level diff with added/removed/unchanged counts
 - **Live Counters** — Word, character, and rough token estimate (~4 chars/token)

@@ -69,7 +69,7 @@ export default function HistoryList() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search prompts..."
               aria-label="Search prompt history"
-              className="w-full min-h-[44px] bg-surface border border-border rounded-xl px-4 pr-11 py-2.5 text-sm text-text placeholder-text-dim focus:border-primary/50 transition-colors"
+              className="w-full min-h-[44px] bg-surface border border-control rounded-xl px-4 pr-11 py-2.5 text-sm text-text placeholder-text-dim focus:border-primary/50 transition-colors"
               id="history-search"
             />
             {searchQuery && (
@@ -126,15 +126,15 @@ export default function HistoryList() {
           {history.length === 0 ? (
             <>
               <div>
-                <p className="text-text-secondary text-sm font-medium">No prompt history yet</p>
-                <p className="text-text-muted text-xs mt-1">Optimize some prompts to see them here</p>
+                <p className="text-text-secondary text-sm font-medium">No prompts yet</p>
+                <p className="text-text-muted text-xs mt-1">Every prompt you improve is saved here, in this browser</p>
               </div>
               <button
                 type="button"
                 onClick={() => navigate('/')}
                 className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold bg-primary/10 text-primary-light border border-primary/25 hover:bg-primary/20 transition-colors cursor-pointer"
               >
-                Go to Optimizer
+                Improve your first one
               </button>
             </>
           ) : (

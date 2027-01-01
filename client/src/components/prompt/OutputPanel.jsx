@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import usePromptStore, { latestOptimizedText } from '../../store/promptStore';
 import CopyButton from '../common/CopyButton';
-import { Lightbulb, Coins, RefreshCw, Zap, ArrowUpLeft, FlaskConical, ArrowRightLeft, GitBranch, Share2 } from 'lucide-react';
+import { Lightbulb, Coins, RefreshCw, Zap, ArrowUpLeft, FlaskConical, ArrowRightLeft, GitBranch, ChevronDown, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 
@@ -14,6 +14,7 @@ const REVIEW_NOTES = {
 export default function OutputPanel() {
   const { result, isLoading, isStreaming, isReviewing, willReview, streamingText, iterations, loadPrompt } = usePromptStore();
   const navigate = useNavigate();
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const streaming = isStreaming || isLoading;
   if (streaming && !result) return <StreamingPreview text={streamingText} reviewing={isReviewing} willReview={willReview} />;
@@ -76,6 +77,17 @@ export default function OutputPanel() {
           </button>
           <button
             type="button"
+            id="more-actions"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(!moreOpen)}
+            className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-text hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            More
+          </button>
+          {moreOpen && <>
+          <button
+            type="button"
             onClick={() => navigate('/testing', { state: { prompt: latestOptimized, tab: 'ab' } })}
             className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-text-secondary hover:text-text hover:bg-surface-hover border border-border transition-colors cursor-pointer whitespace-nowrap"
           >
@@ -98,6 +110,7 @@ export default function OutputPanel() {
             <GitBranch className="w-3.5 h-3.5 flex-shrink-0" />
             Chain
           </button>
+          </>}
         </div>
       </div>
 
@@ -256,7 +269,10 @@ function StreamingPreview({ text, reviewing, willReview }) {
 function ExplanationText({ text }) {
   if (!text) return null;
 
-  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  // The model sometimes returns its "Added:" notes as one paragraph.
+  const notes = String(text).replace(/\r\n?/g, '\n').trim();
+  const lines = (notes.includes('\n') ? notes
+    : notes.replace(/(^|\s)[-*•]?\s*(?=(?:Added|Improved|From your answers): )/g, '\n- ')).split('\n');
   const blocks = [];
   let i = 0;
 

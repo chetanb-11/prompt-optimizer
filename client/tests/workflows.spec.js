@@ -94,7 +94,7 @@ test('history favorites filter, inline expand, and two-step clear confirmation w
   await page.getByTitle('Clear all history').click();
   await expect(page.getByRole('button', { name: 'Clear All' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear All' }).click();
-  await expect(page.getByText('No prompt history yet')).toBeVisible();
+  await expect(page.getByText('No prompts yet')).toBeVisible();
 });
 
 test('templates search/expand, chain step reordering, and optimizer reset work', async ({ page }) => {

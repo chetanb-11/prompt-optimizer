@@ -6,7 +6,7 @@ export default function StrengthControl() {
   const strength = strengths[mode];
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+    <div className="flex flex-wrap items-start gap-x-10 gap-y-3">
       <div
         role="group"
         aria-labelledby="strength-heading"
@@ -51,7 +51,7 @@ export default function StrengthControl() {
         <span
           aria-hidden="true"
           className={`relative w-9 h-5 rounded-full flex-shrink-0 transition-colors ${
-            allowQuestions ? 'bg-primary' : 'bg-surface-hover border border-border-light'
+            allowQuestions ? 'bg-primary' : 'bg-surface-hover border border-control'
           }`}
         >
           <span
