@@ -85,7 +85,7 @@ export default function OptimizationModes() {
               disabled={isLoading}
               aria-pressed={isActive}
               id={`mode-${m.id}`}
-              className={`relative flex flex-col items-start gap-1.5 min-h-[44px] p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed last:col-span-2 sm:last:col-span-1 min-w-0 ${
+              className={`relative flex items-center gap-2 sm:flex-col sm:items-start sm:gap-1.5 min-h-[48px] px-2.5 py-2 sm:p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed last:col-span-2 sm:last:col-span-1 min-w-0 ${
                 isActive
                   ? `${m.activeBg} ${m.activeText} ${m.activeBorder}`
                   : 'bg-surface border-border text-text-secondary hover:bg-surface-hover hover:border-border-light'
@@ -102,15 +102,19 @@ export default function OptimizationModes() {
                 <p className={`text-xs font-semibold ${isActive ? m.activeText : 'text-text'}`}>
                   {m.label}
                 </p>
-                <p className="text-[10px] text-text-muted leading-tight mt-0.5">{m.description}</p>
+                <p className="hidden sm:block text-[11px] text-text-muted leading-tight mt-0.5">{m.description}</p>
               </div>
               {isActive && (
-                <div className={`absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-gradient-to-r ${m.color}`} />
+                <div className={`absolute max-sm:hidden top-2 right-2 w-1.5 h-1.5 rounded-full bg-gradient-to-r ${m.color}`} />
               )}
             </button>
           );
         })}
       </div>
+
+      <p className="sm:hidden text-xs text-text-secondary">
+        {MODES.find((m) => m.id === mode).description}
+      </p>
 
       {/* Tone Style Selector (only when tone mode is active) */}
       {mode === 'tone' && (

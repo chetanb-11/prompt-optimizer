@@ -145,7 +145,7 @@ export default function Optimizer() {
     setQuestions(null);
     store.setLoading(true);
     store.clearStreaming();
-    store.setStreaming(true);
+    store.setStreaming(true, !refine && store.strengths[store.mode] !== 'light');
     store.setActiveTab('output');
 
     const iteration = store.iterations.length + 2;
@@ -257,8 +257,8 @@ export default function Optimizer() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto min-w-0">
-      {/* Page Header */}
-      <div>
+      {/* Phones already show the app name in the top bar */}
+      <div className="max-sm:sr-only">
         <h1 className="text-xl sm:text-2xl font-bold text-text tracking-tight flex items-center gap-3">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
             <Wand2 className="w-5 h-5 text-white" />
@@ -266,7 +266,7 @@ export default function Optimizer() {
           <span>Prompt Optimizer</span>
         </h1>
         <p className="text-xs sm:text-sm text-text-muted mt-1 ml-0 sm:ml-[52px]">
-          Enhance your prompts for maximum LLM effectiveness
+          Turn a rough idea into a prompt that gets better answers
         </p>
       </div>
 
@@ -349,7 +349,7 @@ export default function Optimizer() {
               </>
             )}
             {store.iterations.length > 0 && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent/20 font-mono">
+              <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-accent/20 font-mono">
                 v{store.iterations.length + 2}
               </span>
             )}

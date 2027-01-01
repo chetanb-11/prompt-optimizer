@@ -185,7 +185,7 @@ export default function Dashboard() {
                       className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                       style={{ background: COLORS[index % COLORS.length] }}
                     />
-                    <span className="text-[11px] sm:text-[10px] text-text-muted">{entry.name}</span>
+                    <span className="text-[11px] sm:text-[11px] text-text-muted">{entry.name}</span>
                   </div>
                 ))}
               </div>

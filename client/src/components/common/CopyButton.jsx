@@ -2,7 +2,7 @@ import { Copy, Check } from 'lucide-react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 
-export default function CopyButton({ text, label = 'Copy', className = '' }) {
+export default function CopyButton({ text, label = 'Copy', primary = false, className = '' }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -30,6 +30,8 @@ export default function CopyButton({ text, label = 'Copy', className = '' }) {
       className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap ${
         copied
           ? 'bg-success/20 text-success-light'
+          : primary
+          ? 'bg-primary-dark text-white hover:bg-primary-hover'
           : 'bg-surface-hover text-text-secondary hover:text-text hover:bg-surface-active'
       } ${className}`}
       title={displayTitle}

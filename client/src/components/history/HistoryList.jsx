@@ -163,24 +163,24 @@ export default function HistoryList() {
                 <div className="flex-1 min-w-0">
                   {/* Header */}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mb-2">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface-hover text-text-muted font-medium">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-hover text-text-muted font-medium">
                       {MODE_LABELS[entry.mode] || entry.mode}{strengthLabel(entry.strength) ? ` · ${strengthLabel(entry.strength)}` : ''}
                     </span>
                     {entry.preset && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium">
                         {entry.preset}
                       </span>
                     )}
-                    <span className="text-[10px] text-text-dim">
+                    <span className="text-[11px] text-text-dim">
                       {formatRelativeTime(entry.timestamp)}
                     </span>
                     {entry.durationMs != null && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-hover text-text-muted font-mono">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-surface-hover text-text-muted font-mono">
                         {(entry.durationMs / 1000).toFixed(2)}s
                       </span>
                     )}
                     {entry.scores && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-medium">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-medium">
                         Score: {entry.scores.overall}
                       </span>
                     )}
@@ -190,13 +190,13 @@ export default function HistoryList() {
                   {expandedIds[entry.id] ? (
                     <div className="space-y-2 mt-2">
                       <div>
-                        <p className="text-[10px] uppercase tracking-wider text-text-dim mb-1">Original</p>
+                        <p className="text-[11px] uppercase tracking-wider text-text-dim mb-1">Original</p>
                         <pre className="text-xs text-text-secondary font-mono bg-surface rounded-lg p-3 whitespace-pre-wrap break-words overflow-x-auto border border-border">
                           {entry.original}
                         </pre>
                       </div>
                       <div>
-                        <p className="text-[10px] uppercase tracking-wider text-text-dim mb-1">Optimized</p>
+                        <p className="text-[11px] uppercase tracking-wider text-text-dim mb-1">Optimized</p>
                         <pre className="text-xs text-text font-mono bg-surface rounded-lg p-3 whitespace-pre-wrap break-words overflow-x-auto border border-border">
                           {entry.optimized}
                         </pre>
@@ -221,7 +221,7 @@ export default function HistoryList() {
                     {entry.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="inline-flex max-w-full items-center gap-1 pl-2 sm:pointer-fine:pr-1 sm:pointer-fine:py-0.5 rounded-md bg-surface-hover text-[11px] sm:text-[10px] text-text-muted"
+                        className="inline-flex max-w-full items-center gap-1 pl-2 sm:pointer-fine:pr-1 sm:pointer-fine:py-0.5 rounded-md bg-surface-hover text-[11px] sm:text-[11px] text-text-muted"
                       >
                         <span className="truncate" title={tag}>#{tag}</span>
                         <button
@@ -245,7 +245,7 @@ export default function HistoryList() {
                         }
                         placeholder="+ tag"
                         aria-label="Add tag"
-                        className="w-20 min-h-[32px] sm:min-h-[26px] px-2 py-0.5 rounded bg-transparent text-xs sm:text-[10px] text-text-muted border border-transparent focus:border-border hover:border-border transition-colors"
+                        className="w-20 min-h-[32px] sm:min-h-[26px] px-2 py-0.5 rounded bg-transparent text-xs sm:text-[11px] text-text-muted border border-transparent focus:border-border hover:border-border transition-colors"
                       />
                     </form>
                   </div>

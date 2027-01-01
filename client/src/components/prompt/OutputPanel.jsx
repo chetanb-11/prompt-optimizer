@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import usePromptStore, { latestOptimizedText } from '../../store/promptStore';
 import CopyButton from '../common/CopyButton';
-import { Lightbulb, Coins, RefreshCw, Zap, ArrowUpLeft, FlaskConical, ArrowRightLeft, GitBranch } from 'lucide-react';
+import { Lightbulb, Coins, RefreshCw, Zap, ArrowUpLeft, FlaskConical, ArrowRightLeft, GitBranch, Share2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 
 const REVIEW_NOTES = {
@@ -11,11 +12,11 @@ const REVIEW_NOTES = {
 };
 
 export default function OutputPanel() {
-  const { result, isLoading, isStreaming, isReviewing, streamingText, iterations, loadPrompt } = usePromptStore();
+  const { result, isLoading, isStreaming, isReviewing, willReview, streamingText, iterations, loadPrompt } = usePromptStore();
   const navigate = useNavigate();
 
   const streaming = isStreaming || isLoading;
-  if (streaming && !result) return <StreamingPreview text={streamingText} reviewing={isReviewing} />;
+  if (streaming && !result) return <StreamingPreview text={streamingText} reviewing={isReviewing} willReview={willReview} />;
 
   if (!result) {
     return (
@@ -37,23 +38,27 @@ export default function OutputPanel() {
 
   return (
     <div className="space-y-4 animate-fade-in min-w-0">
-      {streaming && <StreamingPreview text={streamingText} reviewing={isReviewing} />}
+      {streaming && <StreamingPreview text={streamingText} reviewing={isReviewing} willReview={willReview} />}
       {/* Optimized Prompt Card */}
       <div className="glass-card p-4 sm:p-5 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        {/* Stays in reach while a long prompt scrolls */}
+        <div className="sticky top-14 lg:top-0 z-10 flex items-center justify-between gap-2 -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 mb-1 px-4 sm:px-5 py-3 rounded-t-2xl bg-surface">
           <h3 className="text-sm font-semibold text-text flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-gradient-to-r from-primary to-accent flex-shrink-0" />
             <span>Optimized Prompt</span>
             {iterations.length > 0 && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium flex-shrink-0">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-accent/10 text-accent-light font-medium flex-shrink-0">
                 v{iterations.length + 1}
               </span>
             )}
           </h3>
-          <CopyButton text={latestOptimized} label="Copy" />
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <ShareButton text={latestOptimized} />
+            <CopyButton text={latestOptimized} label="Copy" primary className="max-sm:min-h-[44px] max-sm:px-4 sm:min-h-[36px]" />
+          </div>
         </div>
         <div className="bg-surface rounded-xl p-3.5 sm:p-4 border border-border min-w-0">
-          <pre className="whitespace-pre-wrap break-words overflow-x-auto text-sm text-text leading-relaxed font-mono">
+          <pre className="whitespace-pre-wrap break-words overflow-x-auto text-[15px] sm:text-sm text-text leading-relaxed font-sans">
             {latestOptimized}
           </pre>
         </div>
@@ -165,7 +170,47 @@ export default function OutputPanel() {
   );
 }
 
-function StreamingPreview({ text, reviewing }) {
+function ShareButton({ text }) {
+  if (!navigator.share) return null;
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.share({ text });
+        } catch (error) {
+          if (error.name !== 'AbortError') toast.error('Could not open sharing');
+        }
+      }}
+      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-medium bg-surface-hover text-text-secondary hover:text-text hover:bg-surface-active transition-colors cursor-pointer"
+    >
+      <Share2 className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+      Share
+    </button>
+  );
+}
+
+function Progress({ reviewing }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div aria-hidden="true" className="flex items-center gap-2 text-xs text-text-muted">
+      <span className={reviewing ? 'text-success-light' : 'text-primary-light font-semibold'}>
+        {reviewing ? '✓ Written' : '1 Writing'}
+      </span>
+      <span className={`h-px w-8 ${reviewing ? 'bg-success' : 'bg-border-light'}`} />
+      <span className={reviewing ? 'text-primary-light font-semibold' : ''}>{reviewing ? '2 Reviewing' : '2 Review'}</span>
+      <span className="ml-auto font-mono">{seconds}s</span>
+    </div>
+  );
+}
+
+function StreamingPreview({ text, reviewing, willReview }) {
   return (
     <div
       className="glass-card p-4 sm:p-6 space-y-4 animate-fade-in min-w-0"
@@ -179,16 +224,18 @@ function StreamingPreview({ text, reviewing }) {
               {reviewing
                 ? 'First version ready. Reviewing it once...'
                 : text
-                ? 'Streaming response from Gemini AI...'
-                : 'Connecting to Gemini AI...'}
+                ? 'Writing your prompt...'
+                : 'Thinking about your prompt...'}
             </span>
           </p>
         </div>
       </div>
 
+      {(willReview || reviewing) && <Progress reviewing={reviewing} />}
+
       {text ? (
         <div className="bg-surface rounded-xl p-3.5 sm:p-4 border border-border min-w-0">
-          <pre className="whitespace-pre-wrap break-words overflow-x-auto text-sm text-text leading-relaxed font-mono">
+          <pre className="whitespace-pre-wrap break-words overflow-x-auto text-[15px] sm:text-sm text-text leading-relaxed font-sans">
             {text}
             {!reviewing && <span className="streaming-cursor" />}
           </pre>
@@ -287,9 +334,9 @@ function ExplanationText({ text }) {
 function Stat({ label, value, unit, color = 'text-text' }) {
   return (
     <div className="bg-surface rounded-lg p-2.5 border border-border min-w-0">
-      <p className="text-[10px] text-text-muted uppercase tracking-wide truncate">{label}</p>
+      <p className="text-[11px] text-text-muted uppercase tracking-wide truncate">{label}</p>
       <p className={`text-sm font-semibold ${color} animate-count break-words`}>
-        {value} {unit && <span className="text-[10px] text-text-muted font-normal">{unit}</span>}
+        {value} {unit && <span className="text-[11px] text-text-muted font-normal">{unit}</span>}
       </p>
     </div>
   );

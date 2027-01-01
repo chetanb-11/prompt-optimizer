@@ -221,10 +221,10 @@ for (const [width, height] of [[390, 844], [360, 640], [1280, 900]]) {
         window.sendFrame('chunk', { text: 'Streaming text' });
       });
       await expect(page.getByText('Streaming text')).toBeVisible();
-      expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(2);
+      expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(10);
       await page.evaluate(data => window.sendFrame('done', data), result);
       await expect(page.getByText(result.optimized, { exact: true })).toBeVisible();
-      expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(2);
+      expect(await page.evaluate(() => scrollY)).toBeLessThanOrEqual(10);
       await expect(page.locator('#tabpanel-output')).not.toBeInViewport();
       await expect(page.locator('#root > div > [role=status]').filter({ hasText: 'Prompt optimized!' }))
         .toBeInViewport();

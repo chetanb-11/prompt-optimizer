@@ -87,7 +87,7 @@ export default function PromptScoreCard() {
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5">
                 <span className="text-sm text-text font-medium">{label}</span>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-text-muted">{weight}</span>
+                  <span className="text-[11px] text-text-muted">{weight}</span>
                   <span className={`text-sm font-bold ${getScoreColor(dim.score)}`}>
                     {dim.score}
                   </span>

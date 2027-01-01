@@ -44,7 +44,7 @@ export default function Sidebar({
           {(!collapsed || mobileOpen) && (
             <div className="animate-fade-in min-w-0">
               <p className="text-base font-bold text-text tracking-tight truncate">PromptForge</p>
-              <p className="text-[10px] text-text-muted font-medium tracking-wider uppercase truncate">AI Optimizer</p>
+              <p className="text-[11px] text-text-muted font-medium tracking-wider uppercase truncate">AI Optimizer</p>
             </div>
           )}
         </div>
