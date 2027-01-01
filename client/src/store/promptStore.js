@@ -63,6 +63,7 @@ const usePromptStore = create((set) => ({
   isLoading: false,
   isScoring: false,
   isStreaming: false,
+  willReview: false, // This request includes a second pass
   isReviewing: false, // The draft is complete and gets its second pass
   streamingText: '',
   activeTab: 'output', // output | diff | score
@@ -89,7 +90,7 @@ const usePromptStore = create((set) => ({
   clearIterations: () => set({ iterations: [] }),
 
   // Streaming actions
-  setStreaming: (isStreaming) => set({ isStreaming }),
+  setStreaming: (isStreaming, willReview = false) => set({ isStreaming, willReview }),
   appendStreamingText: (chunk) =>
     set((s) => ({ streamingText: s.streamingText + chunk })),
   setReviewing: (isReviewing) => set({ isReviewing }),

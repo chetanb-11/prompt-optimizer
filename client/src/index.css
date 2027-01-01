@@ -35,9 +35,9 @@
   --color-info: #06b6d4;
 
   --color-text: #f1f5f9;
-  --color-text-secondary: #94a3b8;
-  --color-text-muted: #64748b;
-  --color-text-dim: #475569;
+  --color-text-secondary: #a8b5c8;
+  --color-text-muted: #8b9ab0;
+  --color-text-dim: #7b8ba3;
 
   /* ── Typography ─────────────────────────────────────────── */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;

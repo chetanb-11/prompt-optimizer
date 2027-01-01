@@ -100,12 +100,12 @@ export default function PromptInput({ onSubmit }) {
             value={prompt}
             onChange={handlePromptChange}
             onKeyDown={handleKeyDown}
-            placeholder="Enter your prompt here... (e.g., 'Write a Python function that sorts a list')"
+            placeholder="Type a rough idea, like: make a quiz website for my class"
             rows={6}
             disabled={isLoading}
             aria-label="Prompt input"
             aria-describedby={promptWarning ? 'prompt-truncation-warning' : undefined}
-            className="w-full bg-transparent border-0 rounded-xl p-4 pr-12 text-text placeholder-text-dim font-mono text-sm leading-relaxed resize-none focus-visible:outline-2 focus-visible:outline-primary-light focus-visible:-outline-offset-2 disabled:opacity-60"
+            className="w-full bg-transparent border-0 rounded-xl block field-sizing-content min-h-30 sm:min-h-38 max-h-[45dvh] p-4 pr-12 text-text placeholder-text-dim text-base sm:text-sm leading-relaxed resize-none focus-visible:outline-2 focus-visible:outline-primary-light focus-visible:-outline-offset-2 disabled:opacity-60"
             id="prompt-input"
           />
 
@@ -238,7 +238,7 @@ export default function PromptInput({ onSubmit }) {
             aria-describedby={contextWarning ? 'context-truncation-warning' : undefined}
             placeholder="Paste additional context or drop a .txt, .md, .csv, .json, or .pdf file here..."
             rows={3}
-            className="w-full bg-surface rounded-lg border border-border p-3 text-sm text-text placeholder-text-dim focus:border-primary/50 resize-none font-mono disabled:opacity-60"
+            className="w-full bg-surface rounded-lg border border-border field-sizing-content min-h-20 max-h-[35dvh] p-3 text-base sm:text-sm text-text placeholder-text-dim focus:border-primary/50 resize-none disabled:opacity-60"
           />
           {contextWarning && (
             <div

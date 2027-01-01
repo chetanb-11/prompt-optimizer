@@ -90,7 +90,7 @@ export default function FormatConverter({ initialPrompt = '' }) {
               <Icon className="w-5 h-5 flex-shrink-0" />
               <div className="min-w-0">
                 <p className="text-xs font-semibold">{f.label}</p>
-                <p className="text-[11px] sm:text-[10px] text-text-muted mt-0.5">{f.desc}</p>
+                <p className="text-[11px] sm:text-[11px] text-text-muted mt-0.5">{f.desc}</p>
               </div>
             </button>
           );
