@@ -21,7 +21,7 @@ Enter a prompt, pick an optimization mode (and optional preset or context), and 
 ## ✨ Features
 
 ### Core
-- **5 Optimization Modes** — Clarity, Concise, Reasoning, System Prompt, and Tone (`formal`, `technical`, `creative`)
+- **5 Optimization Modes** — Clarity (upgrades a rough prompt with an expert role, useful additions, edge cases, output format and quality checks), Concise, Reasoning, System Prompt, and Tone (`formal`, `technical`, `creative`)
 - **5 Optional Presets** — ChatGPT, Claude, Gemini, API Efficient, Beginner
 - **Prompt Scoring** — 4-dimension evaluation (clarity 30%, specificity 30%, completeness 25%, token efficiency 15%) with actionable suggestions
 - **Diff View** — Side-by-side and inline word-level diff with added/removed/unchanged counts

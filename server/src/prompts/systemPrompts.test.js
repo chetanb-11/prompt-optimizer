@@ -71,3 +71,18 @@ test('concise instructions shorten wording without relaxing requirements', () =>
   assert.match(COMPARISON_PROMPT, /Minimal & Direct: .*retaining every requirement/i);
   assert.match(PRESET_INSTRUCTIONS.api_efficient, /preserving every requirement/i);
 });
+
+test('clarity upgrades the prompt with expert additions without overriding the user', () => {
+  const { clarity, ...others } = MODE_PROMPTS;
+  for (const part of [/expert role/i, /valuable additions/i, /edge cases/i, /output format/i, /quality bar/i]) {
+    assert.match(clarity, part);
+  }
+  assert.match(clarity, /user's own requirements always win/i);
+  assert.match(clarity, /never invent personal facts about the user/i);
+  assert.match(clarity, /do not carry out the task/i);
+  assert.match(clarity, /match the size to the task/i);
+  assert.match(clarity, /user's language/i);
+  for (const [name, prompt] of Object.entries(others)) {
+    assert.doesNotMatch(prompt, /valuable additions/i, name);
+  }
+});
