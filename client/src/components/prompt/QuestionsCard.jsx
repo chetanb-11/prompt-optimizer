@@ -5,7 +5,7 @@ export function AskingCard({ onSkip }) {
     <div className="glass-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
       <p role="status" className="flex items-center gap-2.5 text-sm text-text-secondary">
         <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" aria-hidden="true" />
-        Checking if anything is unclear...
+        Reading your prompt for anything unclear...
       </p>
       <button
         type="button"
@@ -33,17 +33,18 @@ export default function QuestionsCard({ items, answers, onAnswer, onContinue, on
       }}
     >
       <p className="text-sm text-text-secondary">
-        Answer what you like. Anything you leave empty gets a sensible default.
+        Your answers shape the final prompt. Skip any question and a sensible default is used.
       </p>
-      {items.map(({ question, options }, index) => {
+      {items.map(({ question, why, options }, index) => {
         const { text = '', typed = false } = answers[index] ?? {};
         const picked = typed ? null : text;
         return (
-          <fieldset key={index} className="space-y-2.5 min-w-0">
+          <fieldset key={index} aria-describedby={why ? `question-why-${index}` : undefined} className="space-y-2.5 min-w-0">
             <legend className="flex gap-2 text-sm font-semibold text-text break-words">
               <HelpCircle className="w-4 h-4 mt-0.5 text-accent-light flex-shrink-0" aria-hidden="true" />
               {question}
             </legend>
+            {why && <p id={`question-why-${index}`} className="pl-6 text-xs text-text-muted break-words">{why}</p>}
             {options.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {options.map(option => (

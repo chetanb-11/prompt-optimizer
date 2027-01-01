@@ -189,7 +189,7 @@ Optimize a prompt. Pass `?stream=true` or `"stream": true` in the body for SSE s
 Valid values:
 - `mode`: `clarity` | `concise` | `reasoning` | `system_prompt` | `tone`
 - `strength` (optional): `light` | `strong` | `max`. Defaults to the mode's own strength
-- `answers` (optional, first optimization only): up to 3 `{ question, answer }` items from `POST /api/optimize/questions`, which takes `prompt`, `mode` and `context` and returns `{ questions: [{ question, options }] }` (empty when the prompt is clear)
+- `answers` (optional, first optimization only): up to 3 `{ question, answer }` items from `POST /api/optimize/questions`, which takes `prompt`, `mode` and `context` and returns `{ questions: [{ question, why, options }] }` (empty when the prompt is clear)
 - The response includes `strength` and, for Strong and Max, `review`: `improved` | `kept` | `skipped`. Streams send a `review` event when the second pass starts
 - `toneStyle` (used when `mode` is `tone`): `formal` | `technical` | `creative`
 - `preset` (optional): `chatgpt` | `claude` | `gemini` | `api_efficient` | `beginner`
@@ -253,7 +253,7 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 
 | Setting | Value | Source |
 |---------|-------|--------|
-| Server overall `POST` deadline | 55s (75s for optimize, 15s for questions) | `server/src/middleware/requestDiagnostics.js` |
+| Server overall `POST` deadline | 55s (75s for optimize, 25s for questions) | `server/src/middleware/requestDiagnostics.js` |
 | Primary model attempts | 3 (1 initial + up to 2 retries) | `server/src/services/geminiRequests.js` |
 | Retry backoff | 500ms base exponential with jitter (`0.75×`–`1.25×`) | `server/src/services/geminiRequests.js` |
 | Streaming first-chunk timeout | 10s (20s for Strong, 30s for Max, then the fallback model) | `server/src/services/geminiRequests.js` |

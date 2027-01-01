@@ -31,5 +31,7 @@ test('the review has a fixed checklist and questions are optional and private', 
     assert.ok(REVIEW_INSTRUCTION.includes(item + ':'), item);
   }
   assert.match(QUESTIONS_PROMPT, /return an empty list/i);
+  assert.match(QUESTIONS_PROMPT, /could be pasted under a different prompt, rewrite it or drop it/i);
+  assert.match(QUESTIONS_PROMPT, /never ask vague, generic questions/i);
   assert.match(QUESTIONS_PROMPT, /never ask for passwords/i);
 });

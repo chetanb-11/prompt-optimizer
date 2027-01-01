@@ -185,7 +185,7 @@ export async function askQuestions({ prompt, mode, context }) {
   const message = (context ? 'CONTEXT:\n' + JSON.stringify(context.slice(0, MAX_INPUT_CHARS)) + '\n\n' : '') +
     'KIND OF IMPROVEMENT: ' + mode + '\n\nPROMPT:\n' + JSON.stringify(prompt.slice(0, MAX_INPUT_CHARS));
   // Streaming notices a stalled model sooner.
-  const { questions } = await generateJSONStream(QUESTIONS_PROMPT, message, QUESTIONS_SCHEMA, () => {}, { thinking: 'low' });
+  const { questions } = await generateJSONStream(QUESTIONS_PROMPT, message, QUESTIONS_SCHEMA, () => {}, { thinking: 'medium' });
   return { questions: cleanQuestions(questions) };
 }
 

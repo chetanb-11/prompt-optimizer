@@ -5,7 +5,7 @@ const done = {
   mode: 'clarity', strength: 'strong', review: 'improved',
 };
 const questions = [
-  { question: 'Who is it for?', options: ['Kids', 'College students'] },
+  { question: 'Who is it for?', why: 'Sets the level of the questions', options: ['Kids', 'College students'] },
   { question: 'What matters most?', options: ['Speed', 'Looks'] },
 ];
 const sse = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -61,6 +61,7 @@ for (const [width, height] of [[360, 640], [1280, 900]]) {
       const card = page.locator('#questions-card');
       await expect(card).toBeInViewport();
       await expect(page.locator('#answer-questions')).toBeDisabled();
+      await expect(card.getByText('Sets the level of the questions')).toBeVisible();
       await card.getByRole('button', { name: 'Speed' }).tap();
       // Typing text that starts like an option must not clear the box.
       const own = card.getByLabel('Your own answer: Who is it for?');

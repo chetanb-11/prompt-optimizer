@@ -117,7 +117,7 @@ server/
     ├── middleware/
     │   ├── errorHandler.js      # AppError class + JSON error serializer
     │   ├── rateLimiter.js       # 30 requests / 60s per IP (RATE_LIMIT_EXCEEDED)
-    │   ├── requestDiagnostics.js # AsyncLocalStorage request context, 55s deadline (optimize 75s, questions 15s), X-Request-Id, JSON logs
+    │   ├── requestDiagnostics.js # AsyncLocalStorage request context, 55s deadline (optimize 75s, questions 25s), X-Request-Id, JSON logs
     │   ├── requestDiagnostics.test.js
     │   └── validateRequest.js   # Body validation factory (type, trim, enum, integer, min/max, maxLength, array)
     ├── prompts/
@@ -170,7 +170,7 @@ User Input (PromptInput.jsx, file upload <= 5 MB, prompt sliced to 12k chars)
      • fetchWithRetry: up to 3 retries (2s, 4s, 8s) on 429/503/network before body consumption
      • Client stream timeouts: 45s idle, 110s total
   → POST /api/optimize (stream: true)
-  → requestDiagnostics (55s deadline (optimize 75s, questions 15s), X-Request-Id, abort on disconnect)
+  → requestDiagnostics (55s deadline (optimize 75s, questions 25s), X-Request-Id, abort on disconnect)
   → rateLimiter (30 req / 60s per IP) → validateBody
   → optimizeService.optimize()
      • Checks in-memory Map cache (SHA-256 key, max 300 entries, 1h TTL)
@@ -198,7 +198,7 @@ User Input (PromptInput.jsx, file upload <= 5 MB, prompt sliced to 12k chars)
 - **Sampling config:** Gemini 3+ models omit `temperature` (using model defaults); earlier models default to `temperature: 0.4`.
 - **Strength** (`strengthPrompts.js`): Light uses the quick levels above. Strong uses `MEDIUM`, a `16384` output limit and a 20s first-chunk timeout. Max uses `HIGH`, `32768` and 30s
 - **Second pass** (`optimizeService.js`): Strong and Max review the draft once at `MEDIUM`, with at most 40s and only if 18s or more remain. The draft stays if the review fails, loses a detail, or makes a Concise or API Efficient prompt longer. Light runs again only to restore lost details. Re-optimize is a single call
-- **Questions** (`POST /api/optimize/questions`): up to 3, `LOW` thinking, may return none
+- **Questions** (`POST /api/optimize/questions`): up to 3, each with a `why` line, `MEDIUM` thinking, may return none
 - **Output limit:** `maxOutputTokens` defaults to `8192` (shared between thinking tokens and visible output).
 - **JSON parsing (`parseJSONResponse`):** `FinishReason.MAX_TOKENS` throws `502 TRUNCATED_RESPONSE`; empty text throws `502 EMPTY_RESPONSE`; parse failure throws `502 INVALID_JSON`.
 
@@ -212,7 +212,7 @@ User Input (PromptInput.jsx, file upload <= 5 MB, prompt sliced to 12k chars)
   - `FALLBACK_RESERVE_MS = 20000` (20s reserved for non-streaming fallback)
   - `TOKEN_COUNT_TIMEOUT_MS = 1000` (1s; falls back to `roughTokenCount` = `Math.ceil(text.length / 4)`)
   - `BASE_DELAY_MS = 500` (jittered exponential backoff: `500 * 2^(attempt-1) * (0.75 + Math.random() * 0.5)`)
-- **Overall deadline:** `55,000 ms` from `requestDiagnostics.js` (`75,000 ms` for optimize, `15,000 ms` for questions). For non-streaming calls where `primaryModel !== FALLBACK_MODEL`, `primaryDeadline = deadline - 20000 - 1000` (34s budget for primary attempts and backoff).
+- **Overall deadline:** `55,000 ms` from `requestDiagnostics.js` (`75,000 ms` for optimize, `25,000 ms` for questions). For non-streaming calls where `primaryModel !== FALLBACK_MODEL`, `primaryDeadline = deadline - 20000 - 1000` (34s budget for primary attempts and backoff).
 - **Retry rules:** Retries on `429`, `500`, `503`, `504`, or `TimeoutError` (streaming only for `TimeoutError`; non-streaming timeouts move straight to fallback if budget remains). Skips backoff if `now + delay >= primaryDeadline`.
 - **Fallback rules:** Falls back once to `FALLBACK_MODEL` on `404`, `408`, `429`, `>= 500`, or `TimeoutError`.
 - **Partial stream safety:** If preview text was already emitted, retry/fallback only occurs when `onReset` is provided; otherwise throws `502 STREAM_INTERRUPTED`.
@@ -232,7 +232,7 @@ User Input (PromptInput.jsx, file upload <= 5 MB, prompt sliced to 12k chars)
 ```
 Express App (server/src/app.js)
 ├── cors(corsOptions)             # Restricts to CORS_ORIGIN when NODE_ENV=production
-├── requestDiagnostics (/api)     # AsyncLocalStorage, 55s deadline (optimize 75s, questions 15s), X-Request-Id, disconnect abort, JSON logs
+├── requestDiagnostics (/api)     # AsyncLocalStorage, 55s deadline (optimize 75s, questions 25s), X-Request-Id, disconnect abort, JSON logs
 ├── express.json({ limit: '10mb' })
 ├── rateLimiter                   # 30 req / 60s per IP -> RATE_LIMIT_EXCEEDED
 ├── Route handlers                # Thin routers using validateBody()

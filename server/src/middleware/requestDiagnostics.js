@@ -7,7 +7,7 @@ import { AppError } from './errorHandler.js';
 const requests = new AsyncLocalStorage();
 const REQUEST_TIMEOUT_MS = 55000;
 // Optimizing may include a second pass. Questions must never hold up the real work.
-const OPERATION_TIMEOUT_MS = { optimize: 75000, reoptimize: 75000, questions: 15000 };
+const OPERATION_TIMEOUT_MS = { optimize: 75000, reoptimize: 75000, questions: 25000 };
 const operations = new Map([
   ['/optimize', 'optimize'], ['/optimize/iterate', 'reoptimize'], ['/optimize/questions', 'questions'],
   ['/score', 'score'], ['/compare', 'compare'], ['/convert', 'convert'], ['/chain', 'chain'],

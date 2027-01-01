@@ -609,7 +609,7 @@ test('a stalled review gives up in time and returns the draft', async t => {
 test('questions are cleaned, limited and may be empty', async t => {
   const replies = [
     { questions: [
-      { question: ' Who is it for? ', options: ['Kids', 'Kids', ' ', 'Adults', 'Teens', 'Teachers', 'Extra'] },
+      { question: ' Who is it for? ', why: ' Sets the level ', options: ['Kids', 'Kids', ' ', 'Adults', 'Teens', 'Teachers', 'Extra'] },
       { question: '', options: ['x'] }, { question: 'Two?', options: 'bad' }, { question: 'Three?', options: [] },
       { question: 'Four?', options: [] },
     ] },
@@ -622,10 +622,10 @@ test('questions are cleaned, limited and may be empty', async t => {
   });
   const { questions } = await askQuestions({ prompt: 'make an app', mode: 'clarity', context: 'for school' });
   assert.deepEqual(questions, [
-    { question: 'Who is it for?', options: ['Kids', 'Adults', 'Teens', 'Teachers'] },
-    { question: 'Two?', options: [] }, { question: 'Three?', options: [] },
+    { question: 'Who is it for?', why: 'Sets the level', options: ['Kids', 'Adults', 'Teens', 'Teachers'] },
+    { question: 'Two?', why: '', options: [] }, { question: 'Three?', why: '', options: [] },
   ]);
   assert.match(sentTo(bodies[0]), /for school.*make an app/);
-  assert.equal(thinkingOf(bodies[0]), 'LOW');
+  assert.equal(thinkingOf(bodies[0]), 'MEDIUM');
   assert.deepEqual(await askQuestions({ prompt: 'clear prompt', mode: 'clarity' }), { questions: [] });
 });
