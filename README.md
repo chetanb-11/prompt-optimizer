@@ -226,7 +226,7 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 | `GEMINI_API_KEY` | Google Gemini API key (required for AI calls) | None (warns on startup; returns `503 AI_NOT_CONFIGURED`) |
 | `GEMINI_MODEL` | Primary Gemini model ID | `gemini-3.5-flash-lite` |
 | `GEMINI_FALLBACK_MODEL` | Fallback Gemini model ID | `gemini-3.8-flash` |
-| `GEMINI_THINKING_BUDGET` | Optional non-negative integer thinking budget for non-Gemini-3 models (`gemini-3.5-flash-lite` uses `MINIMAL`; `gemini-3.8-flash` uses `LOW`) | Unset (`0` for `2.5-flash` non-lite) |
+| `GEMINI_THINKING_BUDGET` | Optional non-negative integer thinking budget for non-Gemini-3 models (`gemini-3.5-flash-lite` uses `MINIMAL`; `gemini-3.8-flash` uses `LOW`; Clarity uses `MEDIUM` on both) | Unset (`0` for `2.5-flash` non-lite) |
 | `PORT` | Backend server port | `3002` |
 | `NODE_ENV` | Environment mode (`production` enables `CORS_ORIGIN` restriction) | `development` in `.env.example` |
 | `CORS_ORIGIN` | Comma-separated allowed origins when `NODE_ENV=production` | Unset (allows all origins) |
@@ -251,7 +251,7 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 | Server overall `POST` deadline | 55s | `server/src/middleware/requestDiagnostics.js` |
 | Primary model attempts | 3 (1 initial + up to 2 retries) | `server/src/services/geminiRequests.js` |
 | Retry backoff | 500ms base exponential with jitter (`0.75×`–`1.25×`) | `server/src/services/geminiRequests.js` |
-| Streaming first-chunk timeout | 10s | `server/src/services/geminiRequests.js` |
+| Streaming first-chunk timeout | 10s (20s for Clarity, then the fallback model) | `server/src/services/geminiRequests.js` |
 | Streaming idle timeout | 10s between provider chunks | `server/src/services/geminiRequests.js` |
 | Non-streaming attempt timeout | 45s max | `server/src/services/geminiRequests.js` |
 | Non-streaming fallback reserve | 20s (+ 1s token count reserve) | `server/src/services/geminiRequests.js` |
@@ -267,7 +267,8 @@ Execute 1–5 steps (`steps` items: `clarity`, `concise`, `reasoning`, `system_p
 ### Model Behavior
 
 - **Gemini 3 and later** (`gemini-3.5-flash-lite`, `gemini-3.8-flash`) omit `temperature` to use the model's sampling defaults; older models default to `temperature: 0.4`.
-- **`maxOutputTokens`** defaults to `8192` (shared between thinking and visible output).
+- **`maxOutputTokens`** defaults to `8192`, or `16384` for Clarity (shared between thinking and visible output).
+- **Detail check:** if a rewrite drops a number of 10 or more, a decimal, link, email or short quoted text from the prompt, the server redoes it once when enough time remains (`server/src/utils/detailCheck.js`).
 - Truncated JSON (`FinishReason.MAX_TOKENS`) returns `502 TRUNCATED_RESPONSE`; empty output returns `502 EMPTY_RESPONSE`; invalid JSON returns `502 INVALID_JSON`.
 
 ---

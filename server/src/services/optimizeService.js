@@ -3,10 +3,13 @@ import { generateJSON, generateJSONStream, countTokens, MODEL } from './geminiSe
 import { MODE_PROMPTS, PRESET_INSTRUCTIONS, OPTIMIZE_SCHEMA } from '../prompts/systemPrompts.js';
 import { estimateCost } from '../utils/tokenEstimator.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { requestDeadlineMs } from '../middleware/requestDiagnostics.js';
+import { findMissingDetails } from '../utils/detailCheck.js';
 
 const MAX_INPUT_CHARS = 12000;
 const CACHE_MAX_ENTRIES = 300;
 const CACHE_TTL_MS = 60 * 60 * 1000;
+const REPAIR_MIN_REMAINING_MS = 28000;
 const optimizeCache = new Map();
 
 function buildCacheKey({ prompt, modeKey, preset, context, iteration, model }) {
@@ -77,10 +80,28 @@ async function optimize({ prompt, mode, toneStyle, preset, context, iteration },
     throw err;
   });
 
-  const generationOptions = { ...options, includeModel: true };
-  const { data: result, model } = onChunk
-    ? await generateJSONStream(systemPrompt, userMessage, OPTIMIZE_SCHEMA, onChunk, generationOptions)
-    : await generateJSON(systemPrompt, userMessage, OPTIMIZE_SCHEMA, generationOptions);
+  const generationOptions = { ...options, includeModel: true, deepThinking: modeKey === 'clarity' };
+  const generate = (message) => onChunk
+    ? generateJSONStream(systemPrompt, message, OPTIMIZE_SCHEMA, onChunk, generationOptions)
+    : generateJSON(systemPrompt, message, OPTIMIZE_SCHEMA, generationOptions);
+
+  let generated = await generate(userMessage);
+  const missing = findMissingDetails(prompt, generated.data.optimized);
+  const canRepair = (!onChunk || options.onReset) &&
+    requestDeadlineMs() - performance.now() > REPAIR_MIN_REMAINING_MS;
+  if (missing.length > 0 && canRepair) {
+    signal?.throwIfAborted();
+    if (onChunk) await options.onReset();
+    try {
+      const repaired = await generate(userMessage +
+        '\n\nDETAILS A PREVIOUS REWRITE LEFT OUT. Include every one of them exactly:\n' + JSON.stringify(missing));
+      if (findMissingDetails(prompt, repaired.data.optimized).length < missing.length) generated = repaired;
+    } catch (error) {
+      // The first rewrite is still usable, so keep it unless the user left.
+      if (signal?.aborted) throw error;
+    }
+  }
+  const { data: result, model } = generated;
 
   signal?.throwIfAborted();
   const [original, optimized] = await Promise.all([

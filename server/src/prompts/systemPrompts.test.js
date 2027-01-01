@@ -82,6 +82,9 @@ test('clarity upgrades the prompt with expert additions without overriding the u
   assert.match(clarity, /do not carry out the task/i);
   assert.match(clarity, /match the size to the task/i);
   assert.match(clarity, /user's language/i);
+  for (const playbook of ['App, website', 'Code, debugging', 'Learning', 'Writing, email', 'Image, video', 'Research', 'Career', 'Business', 'Planning']) {
+    assert.ok(clarity.includes(`\n- ${playbook}`), playbook);
+  }
   for (const [name, prompt] of Object.entries(others)) {
     assert.doesNotMatch(prompt, /valuable additions/i, name);
   }

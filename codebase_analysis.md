@@ -196,6 +196,7 @@ User Input (PromptInput.jsx, file upload <= 5 MB, prompt sliced to 12k chars)
   - `gemini-3.8-flash` → `ThinkingLevel.LOW`
   - Other models: `GEMINI_THINKING_BUDGET` integer env var (`>= 0`) if set, else `{ thinkingBudget: 0 }` for `2.5-flash` (excluding `lite`).
 - **Sampling config:** Gemini 3+ models omit `temperature` (using model defaults); earlier models default to `temperature: 0.4`.
+- **Clarity:** uses `ThinkingLevel.MEDIUM`, a `16384` output limit and a 20s first-chunk timeout
 - **Output limit:** `maxOutputTokens` defaults to `8192` (shared between thinking tokens and visible output).
 - **JSON parsing (`parseJSONResponse`):** `FinishReason.MAX_TOKENS` throws `502 TRUNCATED_RESPONSE`; empty text throws `502 EMPTY_RESPONSE`; parse failure throws `502 INVALID_JSON`.
 

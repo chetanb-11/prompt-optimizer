@@ -9,7 +9,7 @@ import { OPTIMIZE_SCHEMA, SCORE_SCHEMA, COMPARE_SCHEMA, CONVERT_SCHEMA } from '.
 
 process.env.GEMINI_API_KEY = 'offline-test';
 const { generateJSON, generateJSONStream, generateText } = await import('./geminiService.js');
-const { optimizePrompt, reOptimizeStream } = await import('./optimizeService.js');
+const { optimizePrompt, optimizePromptStream, reOptimizeStream } = await import('./optimizeService.js');
 
 function checkTypes(schema) {
   assert.ok(['object', 'array', 'string', 'integer', 'number', 'boolean', 'null'].includes(schema.type));
@@ -395,7 +395,7 @@ for (const stream of [false, true]) {
         return geminiResponse(stream, '{"optimized":"better","explanation":"shorter"}');
       });
 
-      const input = { prompt: kind + answered, mode: 'clarity', iteration: 2 };
+      const input = { prompt: kind + (fallback ? ' via fallback' : ' direct'), mode: 'clarity', iteration: 2 };
       const run = () => stream ? reOptimizeStream(input, () => {}) : optimizePrompt(input);
       const result = await run();
       assert.deepEqual(result.tokenCount, { original: 200, optimized: 100 });
@@ -456,4 +456,49 @@ test('a dropped stream without reset support cannot replay visible text', async 
   calls[0].drop(new TypeError('terminated'));
   await assert.rejects(pending, { code: 'STREAM_INTERRUPTED' });
   assert.equal(calls.length, 1);
+});
+
+function mockRewrites(t, rewrites) {
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const request = new Request(url, init);
+    if (request.url.includes(':countTokens')) return Response.json({ totalTokens: 10 });
+    bodies.push(await request.json());
+    const rewrite = rewrites[bodies.length - 1];
+    if (!rewrite) return Response.json({ error: { code: 400 } }, { status: 400 });
+    return geminiResponse(request.url.includes('stream'), JSON.stringify({ optimized: rewrite, explanation: 'e' }));
+  });
+  return bodies;
+}
+
+test('clarity spends more thinking and output room than the quick modes', async t => {
+  const bodies = mockRewrites(t, ['a', 'b']);
+  await optimizePrompt({ prompt: 'thinking check', mode: 'clarity' });
+  await optimizePrompt({ prompt: 'thinking check', mode: 'concise' });
+  const [clarity, concise] = bodies.map(body => body.generationConfig);
+  assert.equal(clarity.thinkingConfig.thinkingLevel, 'MEDIUM');
+  assert.equal(clarity.maxOutputTokens, 16384);
+  assert.equal(concise.thinkingConfig.thinkingLevel, 'MINIMAL');
+  assert.equal(concise.maxOutputTokens, 8192);
+});
+
+test('a rewrite that drops details is redone once with those details listed', async t => {
+  const bodies = mockRewrites(t, ['Plan a trip', 'Plan a trip for Rs 12,000 over 15 days']);
+  const events = [];
+  const result = await optimizePromptStream(
+    { prompt: 'trip, 12000 rupees, 15 days', mode: 'clarity' },
+    text => events.push(text), { onReset: () => events.push('reset') }
+  );
+  assert.equal(result.optimized, 'Plan a trip for Rs 12,000 over 15 days');
+  assert.equal(bodies.length, 2);
+  assert.match(JSON.stringify(bodies[1].contents), /LEFT OUT.*12000.*15/);
+  assert.deepEqual(events, ['Plan a trip', 'reset', 'Plan a trip for Rs 12,000 over 15 days']);
+});
+
+test('a complete rewrite is not redone, and a failed redo keeps the first rewrite', async t => {
+  const bodies = mockRewrites(t, ['Use 250 words', 'Short essay']);
+  assert.equal((await optimizePrompt({ prompt: 'essay 250 words', mode: 'clarity' })).optimized, 'Use 250 words');
+  assert.equal(bodies.length, 1);
+  assert.equal((await optimizePrompt({ prompt: 'essay 300 words', mode: 'clarity' })).optimized, 'Short essay');
+  assert.equal(bodies.length, 3);
 });
