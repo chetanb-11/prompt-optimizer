@@ -168,7 +168,7 @@ User Input (PromptInput.jsx, file upload <= 5 MB, prompt sliced to 12k chars)
   → Optimizer.jsx
   → client/src/api/client.js (optimizePromptStream / reOptimizePromptStream)
      • fetchWithRetry: up to 3 retries (2s, 4s, 8s) on 429/503/network before body consumption
-     • Client stream timeouts: 45s idle, 90s total
+     • Client stream timeouts: 45s idle, 110s total
   → POST /api/optimize (stream: true)
   → requestDiagnostics (55s deadline (optimize 75s, questions 15s), X-Request-Id, abort on disconnect)
   → rateLimiter (30 req / 60s per IP) → validateBody
